@@ -1,0 +1,157 @@
+# PostgreSQL data model
+
+[Contributor guide](../AGENTS.md) · [Architecture](ARCHITECTURE.md) · [Progression](GAMIFICATION.md) · [Database setup](DEVELOPMENT.md)
+
+## What is in the repository
+
+Reviewed against [schema.prisma](../prisma/schema.prisma) and the three committed [migrations](../prisma/migrations/) on 2026-12-21. No deployed database was inspected. Treat the second diagram as a design proposal until a migration implements it.
+
+### Current relationships
+
+```mermaid
+erDiagram
+    User ||--o{ Session : owns
+    User ||--o{ Skill : owns
+    User ||--o{ Goal : owns
+    Skill ||--o{ Goal : contains
+    User {
+        string id PK
+        string email UK
+        string passwordHash
+    }
+    Session {
+        string id PK
+        string userId FK
+        string tokenHash UK
+        datetime expiresAt
+    }
+    Skill {
+        string id PK
+        string userId FK
+        string skillName
+        Rank rank
+        int level
+        int currentXp
+        int nextLevelXp
+    }
+    Goal {
+        string id PK
+        string userId FK
+        string skillId FK
+        string goalName
+        boolean isCompleted
+    }
+```
+
+The diagrams show selected fields. Prisma generates CUID strings for primary keys. Every model has `createdAt`. User, Skill and Goal also have `updatedAt`. The optional skill description is nullable. Rank is one of S, A, B or C. The database default is C. The skill creation handler currently falls back to B when the rank is omitted. The form requires a rank. Agree on one fallback before adding another writer.
+
+| Migration                     | Persistent guarantees                                                                             |
+| ----------------------------- | ------------------------------------------------------------------------------------------------- |
+| `20260121182648_init`         | Unique user email.                                                                                |
+| `20260123001609_sessions`     | Unique session token hash and a required user reference.                                          |
+| `20260202004112_skills_goals` | Rank enum, skills, goals, ownership references and indexes, including the session lookup indexes. |
+
+All four current foreign keys cascade on physical deletion. Deleting a user removes sessions, skills and goals. Deleting a skill removes its goals. Adding an archive timestamp alone does not protect rows from a SQL DELETE.
+
+### Ownership gap
+
+A goal points to a user and a skill independently. The database can accept a goal owned by Alice that refers to Bob's skill because both references exist. The current creation handler checks the parent first. The schema still allows inconsistent data from another writer. The list handler loads goals through skills while the completion handler checks the goal's own user ID.
+
+Before changing ownership, run this read-only check on an authorized database copy. A nonzero count requires investigation. Never choose an owner automatically.
+
+```sql
+SELECT COUNT(*) AS mismatched_goals
+FROM "Goal" AS g
+JOIN "Skill" AS s ON s.id = g."skillId"
+WHERE g."userId" <> s."userId";
+```
+
+## Proposed MVP model
+
+Use the required skill relationship as the only ownership path for goals. This fits the current product rule that every goal belongs to exactly one skill. A goal lookup must include its parent owner's ID from the authenticated session. A goal ID by itself is insufficient.
+
+```mermaid
+erDiagram
+    User ||--o{ Session : owns
+    User ||--o{ Skill : owns
+    Skill ||--o{ Goal : contains
+    User {
+        string id PK
+        string email UK
+    }
+    Session {
+        string id PK
+        string userId FK
+        string tokenHash UK
+    }
+    Skill {
+        string id PK
+        string userId FK
+        Rank rank
+        datetime archivedAt
+    }
+    Goal {
+        string id PK
+        string skillId FK
+        boolean isCompleted
+        datetime completedAt
+        datetime archivedAt
+        Rank rewardRank
+        int rewardXp
+    }
+```
+
+**Product decisions.** Archive and restore a skill as a unit. Preserve all prior credit. A rank change affects future awards only. Four credited goals still grant a level. The following column choices and reopening policy are implementation proposals.
+
+| Field                                     | Meaning and write rule                                                                                                                                                     |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Skill.archivedAt`                        | Nullable. Set once on archive and clear on restore. Hide its goals through the parent filter without rewriting them.                                                       |
+| `Goal.archivedAt`                         | Nullable. Records individual archival independently of the parent. An already archived goal remains archived when its skill returns.                                       |
+| `Goal.isCompleted`                        | Keep as the flag that activates credit. Reopening sets it to false. Archival leaves it unchanged.                                                                          |
+| `Goal.completedAt`                        | Nullable, server-assigned time of the latest active completion. Clear on reopen. Leave unknown historical times null. Never infer them from edits.                         |
+| `Goal.rewardRank` and `Goal.rewardXp`     | Nullable pair. On first completion, copy the skill rank and the server's positive integer award. Preserve both across rank edits, archive and reopen.                      |
+| `Skill.level`, `currentXp`, `nextLevelXp` | Existing stored values. Keep through rollout for comparison. Prefer deriving progress on reads once reconciled. Retire redundant columns only after all consumers migrate. |
+
+### Reading progress
+
+Scope all reads to the session user. For each skill, count completed goals and sum their frozen rewards, including individually archived completions. Coalesce an empty sum to zero. Treat a completed goal without a reward as a migration discrepancy. Never compute totals from the visible rows alone.
+
+Use a grouped query for the user's skills instead of one query per row. Use the same calculation for a mutation response and a fresh dashboard load. Show level progress as goals toward four alongside total XP. A single XP denominator can misrepresent progress after a rank change.
+
+| View                                      | Selection                                                                       |
+| ----------------------------------------- | ------------------------------------------------------------------------------- |
+| Active skills                             | Owned skills with no archive timestamp                                          |
+| Active goals                              | Owned, active parent and no goal archive timestamp                              |
+| Skill progress, including archive preview | All completed goals of the owned skill, regardless of visibility                |
+| Archived skills                           | Owned skills with an archive timestamp, with progress available for restoration |
+
+Example using the [proposed rates](GAMIFICATION.md). Two C goals give 50 XP. Switch to S and finish two more for 250 XP total and level 2. Archive the first goal, archive the skill, then restore the skill. Three goals are visible, four are credited and 250 XP remain. Reopen the other C goal and 225 XP remain at level 1 with three credits. Repeating that goal restores 25 XP even though S is now selected. This proposed rule prevents repricing old work through repeated toggles.
+
+### Writes and consistency
+
+- Serialize rank edits, completions, reopening and archive changes on the owned skill. Check the latest parent and child state in the same transaction. If a completion races a rank change, the serial order decides which rate is frozen.
+- A repeated set-state request changes nothing. Reject changes under an archived parent except restoration. Archiving an open goal grants no credit. No archive or restore operation creates an award.
+- Enforce paired nullability of reward fields, positive XP when present, a reward for every completed row, and a null completion time for open rows. A reopened row can retain a dormant reward. Apply constraints after backfill. Protect immutable rewards in the write path.
+- A separate XP ledger is unnecessary for this proposed MVP. One row represents one reversible credit. It cannot reconstruct every historical transition. If audit history, bonuses or manual adjustments become requirements, revisit an append-only event model with unique operation IDs.
+- Physical deletion is a separate maintenance operation. Do not expose cascading deletes as normal archive actions. The existing user deletion path also removes archived data.
+
+### Indexes
+
+Retain unique email and token hash indexes and session indexes on user and expiration. Current skill and goal lookups have indexes on `Skill.userId`, `Goal.skillId` and `Goal.userId`. The last one goes away with its column. Candidate indexes for larger lists are `Skill(userId, archivedAt, createdAt)` and `Goal(skillId, archivedAt, createdAt)`. Check actual query plans on representative test data before adding them. An active-only index cannot cover the full credit calculation.
+
+## Migration plan and verification
+
+1. Resolve the Prisma version mismatch in [Development](DEVELOPMENT.md). Review migration status on an isolated copy, back up valuable data and verify recovery. Keep applied migrations intact.
+2. Run the ownership check above. Inventory stored levels, XP and completed goal counts. The [seed script](../prisma/seed.ts) uses sample progress independent of its open goals. Preserve discrepancies for review.
+3. Add nullable columns in a new migration. Keep legacy ownership fields and writes during transition. Update the [skill list](../src/app/api/skills/route.ts), goal creation, completion, seed and test fixtures to scope by parent. Test cross-account access before removing the redundant relation.
+4. Historical reward rates cannot be inferred from the current rank. Preview an explicit mapping for existing completions and obtain approval before backfilling. Update only missing pairs. Quiesce conflicting writes or coordinate deployment so old code cannot create uncredited completions. Verify that a second pass changes nothing.
+5. Compare old and new totals per skill. Resolve discrepancies before switching reads. Enforce constraints, then remove `Goal.userId` and `User.goals` in a separate migration once no old client depends on them. Keep legacy progress fields until rollback no longer requires them.
+6. On a disposable database verify duplicate submissions, concurrent rank changes, a failed transaction, restoration of mixed archive states, cross-user denial and the worked example above. Rehearse rollback before deployment. Old clients cannot safely interpret archive flags, so disable incompatible writes during rollback.
+
+## Database safety
+
+The application uses `DATABASE_URL`. The [root CLI config](../prisma.config.ts) prefers `DIRECT_URL` when set. The [nested config](../prisma/prisma.config.ts) uses `DATABASE_URL`. Verify the selected config, host and database name for both connections without displaying credentials. Never assume a local checkout targets a local database.
+
+- Keep development, [integration tests](TESTING.md) and production isolated. Test cleanup deletes users and related rows.
+- The seed script replaces the seed user's password and deletes their existing goals and skills. Use only disposable data.
+- Never disclose connection strings or secrets. Do not reset a database, force a schema reset, delete Docker volumes or perform destructive maintenance without explicit authorization.
