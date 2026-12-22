@@ -40,7 +40,7 @@ Add these files only as their use cases are implemented. Keep simple reads in ro
 | `src/server/goals/set-completion.ts` | Ownership checks, transaction, explicit completion state and saved result                                  | React state and HTTP response objects                            |
 | `src/server/goals/archive-goal.ts`   | Archive transition under the same skill concurrency rules                                                  | Physical deletion and automatic reversal of credit               |
 | `src/server/skills/create-skill.ts`  | Validate relationships and save the skill plus initial goals together                                      | Dialog state and separate browser requests for each initial goal |
-| `src/domain/progression.ts`          | A pure function from credited goal count and sum of recorded rewards to level and bar values               | Prisma, cookies, network calls and UI color tokens               |
+| `src/entities/progression/rules.ts`  | Implemented (BF-06). Pure functions from credited goals and their saved rewards to level, bar and XP       | Prisma, cookies, network calls and UI color tokens               |
 
 Use plain TypeScript functions. Call Prisma from the server operation that owns the transaction. Pass its transaction client to any helper that writes related records. A separate repository interface adds little while there is one persistence implementation.
 

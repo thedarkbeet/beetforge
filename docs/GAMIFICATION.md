@@ -6,7 +6,7 @@
 
 A skill starts at level 1. Every four credited goals in that skill grant one level, at every rank. Rank sets the XP value of a completion. Reopening reverses credit. Removing a goal archives it and preserves earned credit.
 
-These are target rules. On 2026-12-21 the local `dev` handler only toggles `isCompleted`. The current schema has no goal archive state. The dashboard displays stored XP. No reward, archive or migration behavior is implemented by this document.
+These are target rules. On 2026-12-21 the local `dev` handler only toggles `isCompleted`. The current schema has no goal archive state. The dashboard displays stored XP. No reward, archive or migration behavior is implemented by this document. The calculation below is implemented as pure functions in [`src/entities/progression/rules.ts`](../src/entities/progression/rules.ts) (BF-06) with [unit tests](../tests/unit/progression.test.ts); no route uses them yet.
 
 ## Rank and pace
 

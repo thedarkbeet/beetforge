@@ -18,13 +18,14 @@ Write the smallest test that would catch the behavior breaking. For a bug, repro
 
 Source inventory on 2026-12-21, local `dev` at `c161eaa`. Counts are declarations, not a passing test report.
 
-| Suite                                       |  Cases | Examples in source                                                             |
-| ------------------------------------------- | -----: | ------------------------------------------------------------------------------ |
-| [Authentication](../tests/api/auth.test.ts) |     12 | Registration validation, duplicate email, login, identity, logout cookie       |
-| [Skills](../tests/api/skills.test.ts)       |      9 | Empty list, authentication, rank validation, API default B, nested goals       |
-| [Goals](../tests/api/goals.test.ts)         |     14 | Missing and foreign resources, goal creation (always open), toggles, retrieval |
-| [DB guard](../tests/unit/db-guard.test.ts)  |     10 | Missing, mismatched, non-test and remote targets; no credentials in errors     |
-| **Total**                                   | **45** | Three HTTP integration files and one unit file                                 |
+| Suite                                            |  Cases | Examples in source                                                             |
+| ------------------------------------------------ | -----: | ------------------------------------------------------------------------------ |
+| [Authentication](../tests/api/auth.test.ts)      |     12 | Registration validation, duplicate email, login, identity, logout cookie       |
+| [Skills](../tests/api/skills.test.ts)            |      9 | Empty list, authentication, rank validation, API default B, nested goals       |
+| [Goals](../tests/api/goals.test.ts)              |     14 | Missing and foreign resources, goal creation (always open), toggles, retrieval |
+| [DB guard](../tests/unit/db-guard.test.ts)       |     10 | Missing, mismatched, non-test and remote targets; no credentials in errors     |
+| [Progression](../tests/unit/progression.test.ts) |     47 | Credits per level at each rank, mixed ranks, worked example, boundary reversal |
+| **Total**                                        | **92** | Three HTTP integration files and two unit files                                |
 
 [Vitest](../vitest.config.ts) defines two projects. `unit` runs `tests/unit/**/*.test.ts` without a database or server. `api` runs `tests/api/**/*.test.ts` sequentially, one file at a time. Its [global setup](../tests/vitest.global-setup.ts) runs the [database guard](../tests/helpers/db-guard.ts), then starts a [Next.js development server](../tests/helpers/next-server.ts) on an available port with the current Node binary and waits for a JSON 401 from `GET /api/auth/me`. The [HTTP helper](../tests/helpers/http.ts) sends JSON and optional cookies. [Fixtures](../tests/helpers/fixtures.ts) register synthetic users and create skills and goals per case, so any single case can run on its own. The [Prisma helper](../tests/helpers/prisma.ts) runs the guard on import and deletes only the users a file created.
 
