@@ -6,7 +6,7 @@
 
 ## Baseline
 
-Development started in January 2026 and resumed in December. Reviewed on 2026-12-21 against local `dev` at `c161eaa` plus working-tree changes. The [manifest](../package.json) says 0.1.0. All later version numbers below are planning labels. No release, deadline or deployment is implied.
+Development started in January 2026 and resumed in December. Reviewed on 2026-12-21 against local `dev` at `c161eaa` plus working-tree changes. The [manifest](../package.json) said 0.1.0 then; BF-21 set it to 0.4.1. Other version numbers below are planning labels. No release, deadline or deployment is implied.
 
 | Area         | Evidence in the checkout                                                                                                                    | Remaining work                                                           |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
@@ -107,6 +107,7 @@ The MVP passed BF-13 and runs publicly at `beetforge.thebeet.dev` (Vercel, Supab
 - [ ] **BF-19 · P0 · Backups and rollback** — Confirm Supabase backups for the production project and restore one into a separate scratch database. Document deployment rollback (promote the previous Vercel deployment) and how it interacts with applied migrations in [Development](DEVELOPMENT.md#deployment).
 - [ ] **BF-20 · P1 · Monitoring and logs (SEC-07)** — Enable error visibility for production (Vercel logs and alerts at minimum). Confirm logs exclude passwords, cookies, tokens, connection strings, email addresses and goal text. Record retention and who can access the logs.
 - [ ] **BF-21 · P1 · Release polish** — Hide or remove the placeholder Rewards and Help header buttons and decide on the landing "In Development" badge. Tell pilot users plainly that a forgotten password cannot be recovered yet; password reset by email is a separate later task. Bump `package.json` to the released version and tag it on `main`.
+  - 2026-12-22: removed the inactive Rewards and Help header buttons; the landing badge now reads "Early access" instead of "In Development"; the registration password hint (linked with `aria-describedby`) and the login page say that password reset is not available and a forgotten password cannot be recovered; `package.json` is 0.4.1. Checked in the rendered pages on `next dev`. Open: tag `v0.4.1` on `main` after the release merge.
 - [ ] **BF-22 · P1 · CI coverage** — Run lint and `pnpm typecheck` for pull requests and pushes to both `dev` and `main` (lint runs only for PRs to `main`; typecheck does not run in CI).
 
 **Exit check:** On production, a cross-origin POST and a non-JSON POST are rejected without changes, repeated failed logins receive 429 and recover after the window, oversized input returns 400, security headers are present without console errors, and a restored backup matches the source. Then start the pilot below.

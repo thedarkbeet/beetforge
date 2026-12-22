@@ -117,10 +117,11 @@ export default function RegisterPage() {
                 onChange={e => setPassword(e.target.value)}
                 required
                 autoComplete="new-password"
+                aria-describedby="password-hint"
                 disabled={isSuccess}
               />
-              <p className="text-xs text-muted-foreground">
-                Must be at least 8 characters
+              <p id="password-hint" className="text-xs text-muted-foreground">
+                Must be at least 8 characters. Keep it somewhere safe: password reset is not available yet, so a forgotten password cannot be recovered.
               </p>
             </div>
 

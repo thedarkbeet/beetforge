@@ -109,6 +109,9 @@ export default function LoginPage() {
             <Link href="/register" className="text-primary underline underline-offset-4 hover:text-foreground">
               Create one
             </Link>
+            <p className="mt-2 text-xs">
+              Password reset is not available yet. A forgotten password cannot be recovered.
+            </p>
           </div>
 
           {/* Branding */}
