@@ -2,17 +2,9 @@ import { NextResponse } from "next/server";
 
 import { apiError } from "@/src/lib/api-errors";
 import { getCurrentUser } from "@/src/lib/auth/sessions";
-import { setGoalCompletion } from "@/src/server/goals/set-completion";
+import { parseGoalCommand, updateGoal } from "@/src/server/goals/update-goal";
 
-/** Accepts exactly `{"isCompleted": boolean}`. Anything else is ambiguous. */
-function parseCompletion(body: unknown): boolean | null {
-  if (typeof body !== "object" || body === null || Array.isArray(body))
-    return null;
-  const keys = Object.keys(body);
-  const value = (body as { isCompleted?: unknown }).isCompleted;
-  return keys.length === 1 && keys[0] === "isCompleted" && typeof value === "boolean" ? value : null;
-}
-
+/** Accepts exactly one command: `{"isCompleted": boolean}` or `{"goalName": string}`. */
 export async function PATCH(
   req: Request,
   ctx: { params: Promise<{ goalId: string }> },
@@ -23,11 +15,13 @@ export async function PATCH(
       return apiError("UNAUTHORIZED", "Unauthorized");
 
     const { goalId } = await ctx.params;
-    const isCompleted = parseCompletion(await req.json().catch(() => null));
-    if (isCompleted === null)
-      return apiError("INVALID_INPUT", "Send exactly {\"isCompleted\": true} or {\"isCompleted\": false}", "isCompleted");
+    const command = parseGoalCommand(await req.json().catch(() => null));
+    if (command === null)
+      return apiError("INVALID_INPUT", "Send exactly one of {\"isCompleted\": boolean} or {\"goalName\": string}");
+    if ("error" in command)
+      return apiError("INVALID_INPUT", command.error, command.field);
 
-    const outcome = await setGoalCompletion(user.id, goalId, isCompleted);
+    const outcome = await updateGoal(user.id, goalId, command);
     if (outcome.status === "not_found")
       return apiError("NOT_FOUND", "Goal not found");
     if (outcome.status === "archived")

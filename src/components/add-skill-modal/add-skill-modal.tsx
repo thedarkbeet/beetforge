@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 
 import type { NewSkill, Rank, SaveResult } from "@/src/entities/rank/types";
 
-import SelectRank from "../select-rank/select-rank";
+import SelectRank, { RankHint } from "../select-rank/select-rank";
 import { Button } from "../ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "../ui/dialog";
 import { Input } from "../ui/input";
@@ -170,6 +170,7 @@ function AddSkillModal({ onAddSkill }: { onAddSkill: (skill: NewSkill) => Promis
               <Label htmlFor="skill-rank">Rank</Label>
               <SelectRank
                 id="skill-rank"
+                describedBy="skill-rank-hint"
                 value={rank}
                 invalid={isInvalid("rank")}
                 disabled={isSaving}
@@ -178,6 +179,7 @@ function AddSkillModal({ onAddSkill }: { onAddSkill: (skill: NewSkill) => Promis
                   setRank(value);
                 }}
               />
+              <RankHint id="skill-rank-hint" />
             </div>
             <div className="grid gap-3">
               <Label htmlFor="skill-desc">Description</Label>

@@ -38,3 +38,6 @@ export type NewSkill = {
  * input from the API error, e.g. `goals[1].goalName`.
  */
 export type SaveResult = { ok: true } | { ok: false; error: string; field?: string };
+
+/** Fields of a skill edit (BF-09). Omitted fields stay unchanged; null clears the description. */
+export type SkillEdit = { skillName?: string; description?: string | null; rank?: Rank };

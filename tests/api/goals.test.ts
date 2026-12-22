@@ -214,6 +214,8 @@ describe("/api/goals", () => {
       ["an extra field", { isCompleted: true, archived: true }],
       ["an array", [true]],
       ["a client-supplied reward", { isCompleted: true, rewardXp: 1000 }],
+      ["two commands", { isCompleted: true, goalName: "renamed" }],
+      ["an unknown command", { rewardXp: 1000 }],
     ])("returns 400 for %s and changes nothing", async (_label, body) => {
       const skillId = await createSkill(owner.cookie);
       const goalId = await createGoal(owner.cookie, skillId);
@@ -221,7 +223,7 @@ describe("/api/goals", () => {
       const res = await apiFetch(`/api/goals/${goalId}`, { method: "PATCH", body, cookie: owner.cookie });
 
       expect(res.status).toBe(400);
-      expect(res.data).toMatchObject({ code: "INVALID_INPUT", field: "isCompleted" });
+      expect(res.data).toMatchObject({ code: "INVALID_INPUT" });
       expect(await storedGoal(goalId)).toEqual({ isCompleted: false, completedAt: null, rewardRank: null, rewardXp: null });
     });
 
@@ -295,8 +297,8 @@ describe("/api/goals", () => {
       const goalId = await createGoal(owner.cookie, skillId, "first");
       await setCompletion(goalId, true);
 
-      // Rank editing ships in BF-09; change it directly for this rule.
-      await testPrisma.skill.update({ where: { id: skillId }, data: { rank: "S" } });
+      const edit = await apiFetch(`/api/skills/${skillId}`, { method: "PATCH", body: { rank: "S" }, cookie: owner.cookie });
+      expect(edit.status).toBe(200);
 
       expect((await setCompletion(goalId, false)).data.xpDelta).toBe(-50);
       expect((await setCompletion(goalId, true)).data.xpDelta).toBe(50);

@@ -29,25 +29,54 @@ export type GoalResult = {
   xpDelta: number;
 };
 
-export type SetCompletionOutcome
+/** Exactly one command per request (docs/API.md). */
+export type GoalCommand
+  = | { kind: "complete"; isCompleted: boolean }
+    | { kind: "rename"; goalName: string };
+
+export type UpdateGoalOutcome
   = | { status: "ok"; result: GoalResult }
     | { status: "not_found" }
     | { status: "archived" };
 
 /**
- * Sets a goal's completion to an explicit state (BF-07, docs/GAMIFICATION.md).
+ * Parses a goal PATCH body. It must hold exactly one command:
+ * `{"isCompleted": boolean}` or `{"goalName": string}`. Anything else is
+ * ambiguous and returns null.
+ */
+export function parseGoalCommand(body: unknown): GoalCommand | { error: string; field: string } | null {
+  if (typeof body !== "object" || body === null || Array.isArray(body))
+    return null;
+  const keys = Object.keys(body);
+  if (keys.length !== 1)
+    return null;
+  const [key] = keys;
+  const value = (body as Record<string, unknown>)[key];
+
+  if (key === "isCompleted")
+    return typeof value === "boolean" ? { kind: "complete", isCompleted: value } : null;
+  if (key === "goalName") {
+    const goalName = typeof value === "string" ? value.trim() : "";
+    return goalName ? { kind: "rename", goalName } : { error: "Goal name is required", field: "goalName" };
+  }
+  return null;
+}
+
+/**
+ * Applies one command to a goal (BF-07, BF-09; docs/GAMIFICATION.md).
  *
  * Ownership is checked through the parent skill. Writes to one skill are
  * serialized by locking its row, then the goal is re-read inside the same
  * transaction, so duplicate or concurrent requests grant one reward. The first
  * completion freezes `rewardRank/rewardXp`; reopening keeps them, and completing
- * again restores the same amount. Repeating the current state changes nothing.
+ * again restores the same amount. Renaming never changes credit. Repeating the
+ * current state changes nothing. An archived goal or skill is read-only.
  */
-export async function setGoalCompletion(
+export async function updateGoal(
   userId: string,
   goalId: string,
-  isCompleted: boolean,
-): Promise<SetCompletionOutcome> {
+  command: GoalCommand,
+): Promise<UpdateGoalOutcome> {
   return prisma.$transaction(async (tx) => {
     const owned = await tx.goal.findFirst({
       where: { id: goalId, skill: { userId } },
@@ -56,7 +85,7 @@ export async function setGoalCompletion(
     if (!owned)
       return { status: "not_found" };
 
-    // Serialize all completion changes for this skill.
+    // Serialize all changes for this skill.
     await tx.$queryRaw`SELECT id FROM "Skill" WHERE id = ${owned.skillId} FOR UPDATE`;
 
     const goal = await tx.goal.findUniqueOrThrow({
@@ -71,10 +100,21 @@ export async function setGoalCompletion(
       return { status: "archived" };
 
     const { rewardXp, skill, ...current } = goal;
-    if (current.isCompleted === isCompleted) {
-      const progress = await progressForSkill(tx, current.skillId);
-      return { status: "ok", result: { goal: current, progress, changed: false, xpDelta: 0 } };
+    const unchanged = async () => ({
+      status: "ok" as const,
+      result: { goal: current, progress: await progressForSkill(tx, current.skillId), changed: false, xpDelta: 0 },
+    });
+
+    if (command.kind === "rename") {
+      if (current.goalName === command.goalName)
+        return unchanged();
+      const view = await tx.goal.update({ where: { id: goalId }, data: { goalName: command.goalName }, select: goalViewSelect });
+      return { status: "ok", result: { goal: view, progress: await progressForSkill(tx, view.skillId), changed: true, xpDelta: 0 } };
     }
+
+    const { isCompleted } = command;
+    if (current.isCompleted === isCompleted)
+      return unchanged();
 
     // Completing freezes the reward once; reopening keeps it dormant.
     // Integrity constraints guarantee a reward on every completed goal.

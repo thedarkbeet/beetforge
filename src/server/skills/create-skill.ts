@@ -4,18 +4,9 @@ import type { NewGoalInput, Parsed } from "@/src/server/goals/new-goal";
 import { progressFromTotals } from "@/src/entities/progression/rules";
 import { prisma } from "@/src/lib/prisma";
 import { parseNewGoal } from "@/src/server/goals/new-goal";
-import { goalViewSelect } from "@/src/server/goals/set-completion";
+import { skillViewSelect } from "@/src/server/skills/skill-view";
 
 const RANKS: readonly Rank[] = ["S", "A", "B", "C"];
-
-export const skillViewSelect = {
-  id: true,
-  skillName: true,
-  description: true,
-  rank: true,
-  archivedAt: true,
-  createdAt: true,
-} as const;
 
 export type CreateSkillInput = {
   skillName: string;
@@ -80,10 +71,7 @@ export async function createSkillWithGoals(userId: string, input: CreateSkillInp
         })),
       },
     },
-    select: {
-      ...skillViewSelect,
-      goals: { orderBy: { createdAt: "asc" }, select: goalViewSelect },
-    },
+    select: skillViewSelect,
   });
 
   // New goals start open, so a new skill has no credit yet.
