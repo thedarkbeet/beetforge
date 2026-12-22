@@ -13,8 +13,10 @@ export type Skill = {
   skillName: string;
   description: string | null;
   rank: Rank;
-  /** Derived by the server from credited goals (BF-07). */
-  progress: SkillProgress;
+  /** Set while the skill is archived (BF-10). */
+  archivedAt: string | null;
+  /** Derived by the server from credited goals (BF-07); `archivedCredits` counts archived goals among them (BF-10). */
+  progress: SkillProgress & { archivedCredits: number };
   goals: Goal[];
 };
 

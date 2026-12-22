@@ -1,4 +1,4 @@
-import type { SkillProgress } from "@/src/entities/progression/rules";
+import type { SkillProgressView } from "@/src/server/progress";
 
 import { XP_BY_RANK } from "@/src/entities/progression/rules";
 import { prisma } from "@/src/lib/prisma";
@@ -24,7 +24,7 @@ export type GoalView = {
 
 export type GoalResult = {
   goal: GoalView;
-  progress: SkillProgress;
+  progress: SkillProgressView;
   changed: boolean;
   xpDelta: number;
 };
@@ -32,7 +32,8 @@ export type GoalResult = {
 /** Exactly one command per request (docs/API.md). */
 export type GoalCommand
   = | { kind: "complete"; isCompleted: boolean }
-    | { kind: "rename"; goalName: string };
+    | { kind: "rename"; goalName: string }
+    | { kind: "archive"; archived: boolean };
 
 export type UpdateGoalOutcome
   = | { status: "ok"; result: GoalResult }
@@ -41,7 +42,7 @@ export type UpdateGoalOutcome
 
 /**
  * Parses a goal PATCH body. It must hold exactly one command:
- * `{"isCompleted": boolean}` or `{"goalName": string}`. Anything else is
+ * `{"isCompleted": boolean}`, `{"goalName": string}` or `{"archived": boolean}`. Anything else is
  * ambiguous and returns null.
  */
 export function parseGoalCommand(body: unknown): GoalCommand | { error: string; field: string } | null {
@@ -55,6 +56,8 @@ export function parseGoalCommand(body: unknown): GoalCommand | { error: string; 
 
   if (key === "isCompleted")
     return typeof value === "boolean" ? { kind: "complete", isCompleted: value } : null;
+  if (key === "archived")
+    return typeof value === "boolean" ? { kind: "archive", archived: value } : null;
   if (key === "goalName") {
     const goalName = typeof value === "string" ? value.trim() : "";
     return goalName ? { kind: "rename", goalName } : { error: "Goal name is required", field: "goalName" };
@@ -69,8 +72,10 @@ export function parseGoalCommand(body: unknown): GoalCommand | { error: string; 
  * serialized by locking its row, then the goal is re-read inside the same
  * transaction, so duplicate or concurrent requests grant one reward. The first
  * completion freezes `rewardRank/rewardXp`; reopening keeps them, and completing
- * again restores the same amount. Renaming never changes credit. Repeating the
- * current state changes nothing. An archived goal or skill is read-only.
+ * again restores the same amount. Renaming never changes credit. Archiving
+ * (BF-10) only hides the goal: a completed goal keeps its credit. Repeating the
+ * current state changes nothing. Under an archived skill every command is
+ * rejected; an archived goal accepts only `archived:false` (restore).
  */
 export async function updateGoal(
   userId: string,
@@ -96,7 +101,7 @@ export async function updateGoal(
         skill: { select: { rank: true, archivedAt: true } },
       },
     });
-    if (goal.archivedAt || goal.skill.archivedAt)
+    if (goal.skill.archivedAt || (goal.archivedAt && command.kind !== "archive"))
       return { status: "archived" };
 
     const { rewardXp, skill, ...current } = goal;
@@ -104,6 +109,17 @@ export async function updateGoal(
       status: "ok" as const,
       result: { goal: current, progress: await progressForSkill(tx, current.skillId), changed: false, xpDelta: 0 },
     });
+
+    if (command.kind === "archive") {
+      if ((current.archivedAt !== null) === command.archived)
+        return unchanged();
+      const view = await tx.goal.update({
+        where: { id: goalId },
+        data: { archivedAt: command.archived ? new Date() : null },
+        select: goalViewSelect,
+      });
+      return { status: "ok", result: { goal: view, progress: await progressForSkill(tx, view.skillId), changed: true, xpDelta: 0 } };
+    }
 
     if (command.kind === "rename") {
       if (current.goalName === command.goalName)

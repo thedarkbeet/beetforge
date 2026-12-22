@@ -6,7 +6,7 @@
 
 A skill starts at level 1. Every four credited goals in that skill grant one level, at every rank. Rank sets the XP value of a completion. Reopening reverses credit. Removing a goal archives it and preserves earned credit.
 
-Status on 2026-12-21 after BF-07: the calculation is implemented in [`src/entities/progression/rules.ts`](../src/entities/progression/rules.ts) with [unit tests](../tests/unit/progression.test.ts). [Explicit completion](../src/server/goals/update-goal.ts) freezes rewards and the skill list derives progress from them. Rank editing (BF-09) changes only future awards. See the [API](API.md). Archive is not implemented yet (BF-10). The schema has archive columns, but nothing sets them.
+Status on 2026-12-21 after BF-07: the calculation is implemented in [`src/entities/progression/rules.ts`](../src/entities/progression/rules.ts) with [unit tests](../tests/unit/progression.test.ts). [Explicit completion](../src/server/goals/update-goal.ts) freezes rewards and the skill list derives progress from them. Rank editing (BF-09) changes only future awards. Archiving and restoring (BF-10) hide goals and skills without changing credit; `progress.archivedCredits` reports the hidden share. See the [API](API.md).
 
 ## Rank and pace
 

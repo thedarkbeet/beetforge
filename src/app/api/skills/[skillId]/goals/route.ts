@@ -18,11 +18,13 @@ export async function POST(
 
     const skill = await prisma.skill.findFirst({
       where: { id: skillId, userId: user.id },
-      select: { id: true },
+      select: { archivedAt: true },
     });
 
     if (!skill)
       return apiError("NOT_FOUND", "Skill not found");
+    if (skill.archivedAt)
+      return apiError("ARCHIVED_RESOURCE", "Restore the skill before adding goals");
 
     const parsed = parseNewGoal(await req.json().catch(() => null));
     if (!parsed.ok)

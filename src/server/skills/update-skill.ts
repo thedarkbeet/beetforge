@@ -9,6 +9,25 @@ const EDITABLE = ["skillName", "description", "rank"] as const;
 
 export type SkillEdit = { skillName?: string; description?: string | null; rank?: Rank };
 
+export type SkillCommand = { kind: "edit"; edit: SkillEdit } | { kind: "archive"; archived: boolean };
+
+/**
+ * Parses a skill PATCH body: either `{"archived": boolean}` alone (BF-10) or
+ * an edit (see `parseSkillEdit`).
+ */
+export function parseSkillCommand(body: unknown): Parsed<SkillCommand> {
+  if (typeof body === "object" && body !== null && !Array.isArray(body) && "archived" in body) {
+    const { archived, ...rest } = body as { archived: unknown };
+    if (Object.keys(rest).length > 0)
+      return { ok: false, field: "archived", error: "Send an archive command on its own" };
+    if (typeof archived !== "boolean")
+      return { ok: false, field: "archived", error: "archived must be true or false" };
+    return { ok: true, value: { kind: "archive", archived } };
+  }
+  const edit = parseSkillEdit(body);
+  return edit.ok ? { ok: true, value: { kind: "edit", edit: edit.value } } : edit;
+}
+
 /**
  * Parses a skill PATCH body (BF-09): one or more of `skillName`, `description`
  * (null or blank clears it) and `rank`. Omitted fields stay unchanged. Unknown
@@ -55,11 +74,14 @@ export type UpdateSkillOutcome
     | { status: "archived" };
 
 /**
- * Edits a skill under the same row lock as goal changes. A rank change affects
- * only future awards: completed goals keep the reward frozen at their first
- * completion. An archived skill is read-only until restored.
+ * Applies a skill command under the same row lock as goal changes.
+ *
+ * An edit's new rank affects only future awards: completed goals keep the
+ * reward frozen at their first completion. An archived skill is read-only
+ * until restored. Archiving and restoring change only the skill's own flag, so
+ * each goal keeps its individual archive state and all credit survives.
  */
-export async function updateSkill(userId: string, skillId: string, edit: SkillEdit): Promise<UpdateSkillOutcome> {
+export async function updateSkill(userId: string, skillId: string, command: SkillCommand): Promise<UpdateSkillOutcome> {
   return prisma.$transaction(async (tx) => {
     const locked = await tx.$queryRaw<{ id: string }[]>`
       SELECT id FROM "Skill" WHERE id = ${skillId} AND "userId" = ${userId} FOR UPDATE`;
@@ -70,9 +92,17 @@ export async function updateSkill(userId: string, skillId: string, edit: SkillEd
       where: { id: skillId },
       select: { skillName: true, description: true, rank: true, archivedAt: true },
     });
+    if (command.kind === "archive") {
+      const changed = (current.archivedAt !== null) !== command.archived;
+      if (changed)
+        await tx.skill.update({ where: { id: skillId }, data: { archivedAt: command.archived ? new Date() : null } });
+      return { status: "ok", skill: (await findSkillView(tx, skillId))!, changed };
+    }
+
     if (current.archivedAt)
       return { status: "archived" };
 
+    const { edit } = command;
     const changes = Object.fromEntries(
       Object.entries(edit).filter(([key, value]) => current[key as keyof SkillEdit] !== value),
     ) as SkillEdit;

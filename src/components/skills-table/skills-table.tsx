@@ -1,3 +1,6 @@
+import { ChevronDown, Loader2, RotateCcw } from "lucide-react";
+import { useState } from "react";
+
 import type { NewSkill, SaveResult, Skill } from "@/src/entities/rank/types";
 
 import { cn } from "@/src/lib/utils";
@@ -5,8 +8,86 @@ import { cn } from "@/src/lib/utils";
 import AddSkillModal from "../add-skill-modal/add-skill-modal";
 import ProgressBar from "../progress-bar/progress-bar";
 import RankBadge from "../rank-badge/rank-badge";
+import { Button } from "../ui/button";
 
-function SkillsTable({ skills, selectedSkillId, setSelectedSkillId, onAddSkill }: { skills: Skill[]; selectedSkillId: string | null; setSelectedSkillId: (id: string | null) => void; onAddSkill: (skill: NewSkill) => Promise<SaveResult> }) {
+type Restore = (skillId: string) => Promise<SaveResult>;
+
+/** One archived skill: read-only summary and a restore button. */
+function ArchivedSkill({ skill, onRestore }: { skill: Skill; onRestore: Restore }) {
+  const [isBusy, setIsBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const restore = async () => {
+    setIsBusy(true);
+    setError(null);
+    const result = await onRestore(skill.id);
+    // A successful restore unmounts this row.
+    if (!result.ok) {
+      setIsBusy(false);
+      setError(result.error);
+    }
+  };
+
+  return (
+    <li className="grid gap-2 py-2">
+      <div className="grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-3 px-2 text-sm">
+        <RankBadge rank={skill.rank} />
+        <span className="min-w-0">
+          <span className="block truncate text-muted-foreground">{skill.skillName}</span>
+          <span className="block text-[11px] leading-4 text-muted-foreground">
+            {`Lv ${skill.progress.level} · ${skill.progress.totalSkillXp} XP · ${skill.progress.creditedGoals} completed`}
+          </span>
+        </span>
+        <Button variant="outline" size="sm" onClick={restore} disabled={isBusy} aria-label={`Restore skill ${skill.skillName}`}>
+          {isBusy ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <RotateCcw aria-hidden="true" />}
+          Restore
+        </Button>
+      </div>
+      {error && (
+        <p role="alert" className="mx-2 border-2 border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          {error}
+        </p>
+      )}
+    </li>
+  );
+}
+
+function ArchivedSkills({ skills, onRestore }: { skills: Skill[]; onRestore: Restore }) {
+  const [expanded, setExpanded] = useState(false);
+  if (skills.length === 0)
+    return null;
+
+  return (
+    <div className="border-t-2 border-dashed border-border pt-2">
+      <button
+        type="button"
+        aria-expanded={expanded}
+        aria-controls="archived-skills"
+        onClick={() => setExpanded(!expanded)}
+        className="flex w-full items-center justify-between gap-2 p-2 text-left text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      >
+        {`Archived skills (${skills.length})`}
+        <ChevronDown aria-hidden="true" className={cn("size-4 transition-transform motion-reduce:transition-none", expanded && "rotate-180")} />
+      </button>
+      {expanded && (
+        <ul id="archived-skills" className="divide-y-2 divide-dashed divide-border">
+          {skills.map(skill => <ArchivedSkill key={skill.id} skill={skill} onRestore={onRestore} />)}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+type SkillsTableProps = {
+  skills: Skill[];
+  archivedSkills: Skill[];
+  selectedSkillId: string | null;
+  setSelectedSkillId: (id: string | null) => void;
+  onAddSkill: (skill: NewSkill) => Promise<SaveResult>;
+  onRestoreSkill: Restore;
+};
+
+function SkillsTable({ skills, archivedSkills, selectedSkillId, setSelectedSkillId, onAddSkill, onRestoreSkill }: SkillsTableProps) {
   return (
     <section aria-labelledby="skills-heading" className="flex min-w-0 flex-col gap-3 border-2 border-input bg-card p-3 shadow-panel sm:p-4">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-input pb-3">
@@ -57,6 +138,7 @@ function SkillsTable({ skills, selectedSkillId, setSelectedSkillId, onAddSkill }
               })}
             </ul>
           )}
+      <ArchivedSkills skills={archivedSkills} onRestore={onRestoreSkill} />
     </section>
   );
 }

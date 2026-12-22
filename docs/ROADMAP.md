@@ -2,7 +2,7 @@
 
 [Contributor guide](../AGENTS.md) · [Product and MVP](PRODUCT.md) · [Architecture](ARCHITECTURE.md)
 
-**Next task: BF-10.** Archive goals and skills without losing credit, and restore a skill with its goals' visibility intact. The first product milestone is a private MVP for two separate accounts. A user should be able to return after a week, find the next goal and trust the progress they see.
+**Next task: BF-11.** Replace the character placeholder with the signed-in account's summary and finish loading, empty and failure feedback. The first product milestone is a private MVP for two separate accounts. A user should be able to return after a week, find the next goal and trust the progress they see.
 
 ## Baseline
 
@@ -54,7 +54,9 @@ Development started in January 2026 and resumed in December. Reviewed on 2026-12
 - [x] **BF-09 · P1 · Edit skills and goals** — After BF-07, support renaming, description edits and rank changes. Explain rank difficulty in the selector. Changing rank affects future awards only. Verify past rewards after reload.
   - 2026-12-22: `PATCH /api/skills/:skillId` edits name, description and rank through [update-skill](../src/server/skills/update-skill.ts) under the skill row lock and returns `{ skill, changed }`. `PATCH /api/goals/:goalId` now takes exactly one command; `{"goalName"}` renames without touching credit ([update-goal](../src/server/goals/update-goal.ts), renamed from `set-completion.ts`). The rank selector shows the difficulty wording from [Product](PRODUCT.md) with XP per goal and a hint. `EditSkillDialog` warns that a new rank affects future goals only; goal rows rename inline. [Edit tests](../tests/api/edit.test.ts) cover 401/404, seven rejected patches, partial edits and unchanged repeats, 409 on an archived skill, rename keeping credit, and a B→S change where the old goal keeps 50 XP after reopening while a new one earns 100 (150 XP after reload). The former rank-change test now uses the API. `pnpm lint`, `pnpm typecheck`, `pnpm build` and `pnpm test` (153/153) pass.
   - 2026-12-22 browser check (test database, fresh account, 10/10): the selector lists all four difficulties with XP; changing B→S shows the future-only notice and keeps 50 XP; the next completion shows 150 XP; Escape cancels a rename, a blank rename is rejected in place, a rename keeps the checkmark; everything persists after reload; no browser errors.
-- [ ] **BF-10 · P1 · Archive and restore** — After BF-07, archive goals individually and restore an archived skill with prior child visibility intact. Preserve earned credit, reject edits under an archived parent and explain the effect before archiving. Do not use physical deletion for routine removal.
+- [x] **BF-10 · P1 · Archive and restore** — After BF-07, archive goals individually and restore an archived skill with prior child visibility intact. Preserve earned credit, reject edits under an archived parent and explain the effect before archiving. Do not use physical deletion for routine removal.
+  - 2026-12-22: `{"archived": boolean}` on goal and skill PATCH archives and restores without touching completion; it must be sent alone and repeats return `changed:false`. Everything under an archived skill is read-only (409), including goal creation; an archived goal accepts only a restore. A skill's flag never changes its goals' flags. `GET /api/skills` takes `scope=active|archived|all` (default active) and lists only individually unarchived goals; `progress.archivedCredits` reports the archived share of the credit. No physical deletion and no migration (BF-05 columns). The dashboard reads `scope=all`, explains each archive in a confirmation dialog and lists archived skills with Restore. [Archive tests](../tests/api/archive.test.ts) (15) cover the level-threshold example, read-only rules for every command, restore with an individually archived goal, mixed or invalid commands, foreign resources, scope validation and isolation, and concurrent archive and reopen in both orders. `pnpm test` passes 167/167.
+  - 2026-12-22 browser check (test database, fresh account, 12/12): archiving a completed goal explains that it stays completed and keeps 50 XP at level 1, 2/4; archiving the skill explains the effect, moves it to Archived skills with "Lv 1 · 50 XP · 2 completed" and deselects it; after reload, Restore brings back the same two goals and progress, the archived goal stays hidden; no browser errors.
 - [ ] **BF-11 · P1 · Character and feedback** — After BF-08, BF-09 and BF-10, replace sample values with the signed-in account's summary. Show goals toward the next skill level and earned XP separately. Show loading, empty and failure states. Verify changes on mobile and with a keyboard.
 
 **Exit check:** Create two skills and finish one goal. The summary shows two skills and one completion. Add another goal after signing back in. Archive a completed goal, archive its skill, then restore the skill. The individually archived goal stays hidden and its credit survives.
@@ -68,17 +70,17 @@ Development started in January 2026 and resumed in December. Reviewed on 2026-12
 
 These rows correspond to the nine [product scenarios](PRODUCT.md#acceptance-scenarios). Initially all are unverified. Replace each status with a result and evidence when exercised.
 
-| Scenario               | Evidence required                                                                 | Status                                                  |
-| ---------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| First visit            | BF-08, BF-11 — new account saves a first goal without fictional progress          | Pending                                                 |
-| Return visit           | BF-08 — sign back in, find prior goals and add one to the same skill              | Pending                                                 |
-| Complete a goal        | BF-07 — repeated request yields one persisted award                               | Pending                                                 |
-| Reach a level          | BF-06, BF-07 — fourth credit raises the level without changing a second skill     | Pending                                                 |
-| Read the dashboard     | BF-11 — account totals and rank explanation match stored work                     | Pending                                                 |
-| Correct a mistake      | BF-07 — reopening reverses the correct award without repeat credit                | Pending                                                 |
-| Manage entries         | BF-09, BF-10 — edits preserve old XP and restore preserves archive state          | Pending                                                 |
-| Recover a partial save | BF-08 — invalid child leaves no partial draft in storage, retry creates one skill | Verified 2026-12-22 (BF-08 API tests and browser check) |
-| Switch accounts        | BF-12 — second account cannot see or modify the first account's records           | Pending                                                 |
+| Scenario               | Evidence required                                                                 | Status                                                             |
+| ---------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| First visit            | BF-08, BF-11 — new account saves a first goal without fictional progress          | Pending                                                            |
+| Return visit           | BF-08 — sign back in, find prior goals and add one to the same skill              | Pending                                                            |
+| Complete a goal        | BF-07 — repeated request yields one persisted award                               | Pending                                                            |
+| Reach a level          | BF-06, BF-07 — fourth credit raises the level without changing a second skill     | Pending                                                            |
+| Read the dashboard     | BF-11 — account totals and rank explanation match stored work                     | Pending                                                            |
+| Correct a mistake      | BF-07 — reopening reverses the correct award without repeat credit                | Pending                                                            |
+| Manage entries         | BF-09, BF-10 — edits preserve old XP and restore preserves archive state          | Verified 2026-12-22 (BF-09 and BF-10 API tests and browser checks) |
+| Recover a partial save | BF-08 — invalid child leaves no partial draft in storage, retry creates one skill | Verified 2026-12-22 (BF-08 API tests and browser check)            |
+| Switch accounts        | BF-12 — second account cannot see or modify the first account's records           | Pending                                                            |
 
 **Release boundary:** A private MVP can be evaluated locally. Before exposing the service publicly, complete the environment-specific security checks including SEC-08, verify backup restoration, monitoring and rollback, and document deployment. Treat unresolved privacy or data-loss risks as blockers for any environment they affect.
 

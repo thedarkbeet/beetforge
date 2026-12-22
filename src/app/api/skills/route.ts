@@ -25,12 +25,23 @@ export async function POST(req: Request) {
   }
 }
 
-export async function GET() {
+const SCOPES = {
+  active: { archivedAt: null },
+  archived: { archivedAt: { not: null } },
+  all: {},
+} as const;
+
+/** Lists skills; `scope` is active (default), archived or all (BF-10). */
+export async function GET(req: Request) {
   const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const skills = await findSkillViews(prisma, { userId: user.id });
+  const scope = new URL(req.url).searchParams.get("scope") ?? "active";
+  if (!Object.hasOwn(SCOPES, scope))
+    return apiError("INVALID_INPUT", "scope must be active, archived or all", "scope");
+
+  const skills = await findSkillViews(prisma, { userId: user.id, ...SCOPES[scope as keyof typeof SCOPES] });
   return NextResponse.json({ skills }, { status: 200 });
 }

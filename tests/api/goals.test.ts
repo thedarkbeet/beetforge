@@ -280,7 +280,7 @@ describe("/api/goals", () => {
       for (const goalId of goalIds.slice(0, 3))
         await setCompletion(goalId, true);
       const fourth = await setCompletion(goalIds[3], true);
-      expect(fourth.data.progress).toEqual({ level: 2, creditedGoals: 4, goalsInLevel: 0, goalsPerLevel: 4, totalSkillXp: 200 });
+      expect(fourth.data.progress).toEqual({ level: 2, creditedGoals: 4, goalsInLevel: 0, goalsPerLevel: 4, totalSkillXp: 200, archivedCredits: 0 });
 
       const reopened = await setCompletion(goalIds[3], false);
       expect(reopened.data.progress).toMatchObject({ level: 1, goalsInLevel: 3, totalSkillXp: 150 });
@@ -360,7 +360,7 @@ describe("/api/goals", () => {
       const results = await Promise.all(goalIds.map(goalId => setCompletion(goalId, true)));
 
       expect(results.every(r => r.status === 200 && r.data.changed)).toBe(true);
-      expect((await listedSkill(skillId)).progress).toEqual({ level: 2, creditedGoals: 4, goalsInLevel: 0, goalsPerLevel: 4, totalSkillXp: 100 });
+      expect((await listedSkill(skillId)).progress).toEqual({ level: 2, creditedGoals: 4, goalsInLevel: 0, goalsPerLevel: 4, totalSkillXp: 100, archivedCredits: 0 });
     });
 
     it("leaves the goal and its skill unchanged when the write fails", async () => {

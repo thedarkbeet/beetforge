@@ -75,5 +75,5 @@ export async function createSkillWithGoals(userId: string, input: CreateSkillInp
   });
 
   // New goals start open, so a new skill has no credit yet.
-  return { ...skill, progress: progressFromTotals(0, 0) };
+  return { ...skill, progress: { ...progressFromTotals(0, 0), archivedCredits: 0 } };
 }

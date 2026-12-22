@@ -54,7 +54,10 @@ export default function HomePage() {
   const [error, setError] = useState<string | null>(null);
 
   const [selectedSkillId, setSelectedSkillId] = useState<string | null>(null);
-  const selectedSkill = skills.find(skill => skill.id === selectedSkillId) ?? null;
+  const activeSkills = skills.filter(skill => !skill.archivedAt);
+  const archivedSkills = skills.filter(skill => skill.archivedAt);
+  // An archived skill is read-only and not selectable.
+  const selectedSkill = activeSkills.find(skill => skill.id === selectedSkillId) ?? null;
 
   const [loadingGoalIds, setLoadingGoalIds] = useState<Set<string>>(new Set());
 
@@ -77,7 +80,8 @@ export default function HomePage() {
   };
 
   const fetchSkills = async (): Promise<Skill[]> => {
-    const res = await fetch("/api/skills");
+    // Archived skills too: they count in the summary and can be restored.
+    const res = await fetch("/api/skills?scope=all");
     if (!res.ok) {
       throw new Error("Failed to fetch skills");
     }
@@ -206,6 +210,16 @@ export default function HomePage() {
         ? skill
         : { ...skill, progress, goals: skill.goals.map(goal => (goal.id === saved.id ? { ...goal, goalName: saved.goalName } : goal)) })));
 
+  // An archived goal leaves the list; its credit stays in the returned progress.
+  const archiveGoal = (goalId: string) =>
+    patchOnce<{ goal: Goal & { skillId: string }; progress: Skill["progress"] }>(`/api/goals/${goalId}`, { archived: true }, ({ goal: saved, progress }) =>
+      setSkills(prev => prev.map(skill => skill.id !== saved.skillId
+        ? skill
+        : { ...skill, progress, goals: skill.goals.filter(goal => goal.id !== saved.id) })));
+
+  const setSkillArchived = (skillId: string, archived: boolean) =>
+    patchOnce<{ skill: Skill }>(`/api/skills/${skillId}`, { archived }, ({ skill }) => replaceSkill(skill));
+
   const toggleGoal = async (goalId: string) => {
     const current = skills.flatMap(skill => skill.goals).find(goal => goal.id === goalId);
     if (!current || loadingGoalIds.has(goalId)) {
@@ -324,7 +338,9 @@ export default function HomePage() {
             )}
             >
               <SkillsTable
-                skills={skills}
+                skills={activeSkills}
+                archivedSkills={archivedSkills}
+                onRestoreSkill={skillId => setSkillArchived(skillId, false)}
                 selectedSkillId={selectedSkillId}
                 setSelectedSkillId={handleSelectSkill}
                 onAddSkill={addSkill}
@@ -339,7 +355,7 @@ export default function HomePage() {
             >
               <TasksTable
                 selectedSkill={selectedSkill}
-                actions={{ toggleGoal, addGoal, renameGoal, editSkill }}
+                actions={{ toggleGoal, addGoal, renameGoal, editSkill, archiveGoal, setSkillArchived }}
                 loadingGoalIds={loadingGoalIds}
               />
             </div>

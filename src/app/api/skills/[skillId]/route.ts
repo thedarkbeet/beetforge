@@ -2,9 +2,9 @@ import { NextResponse } from "next/server";
 
 import { apiError } from "@/src/lib/api-errors";
 import { getCurrentUser } from "@/src/lib/auth/sessions";
-import { parseSkillEdit, updateSkill } from "@/src/server/skills/update-skill";
+import { parseSkillCommand, updateSkill } from "@/src/server/skills/update-skill";
 
-/** Edits a skill's name, description or rank (BF-09). */
+/** Edits a skill (BF-09) or archives and restores it (BF-10). */
 export async function PATCH(
   req: Request,
   ctx: { params: Promise<{ skillId: string }> },
@@ -15,7 +15,7 @@ export async function PATCH(
       return apiError("UNAUTHORIZED", "Unauthorized");
 
     const { skillId } = await ctx.params;
-    const parsed = parseSkillEdit(await req.json().catch(() => null));
+    const parsed = parseSkillCommand(await req.json().catch(() => null));
     if (!parsed.ok)
       return apiError("INVALID_INPUT", parsed.error, parsed.field || undefined);
 

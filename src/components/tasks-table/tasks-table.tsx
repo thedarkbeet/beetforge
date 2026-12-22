@@ -1,4 +1,4 @@
-import { Check, Loader2, Pencil, Plus, X } from "lucide-react";
+import { Archive, Check, Loader2, Pencil, Plus, X } from "lucide-react";
 import { useState } from "react";
 
 import type { Goal, SaveResult, Skill, SkillEdit } from "@/src/entities/rank/types";
@@ -8,6 +8,7 @@ import { Checkbox } from "@/src/components/ui/checkbox";
 import { Input } from "@/src/components/ui/input";
 import { cn } from "@/src/lib/utils";
 
+import ConfirmDialog from "../confirm-dialog/confirm-dialog";
 import EditSkillDialog from "../edit-skill-dialog/edit-skill-dialog";
 import ProgressBar from "../progress-bar/progress-bar";
 import RankBadge from "../rank-badge/rank-badge";
@@ -81,6 +82,8 @@ export type GoalActions = {
   addGoal: AddGoal;
   renameGoal: (goalId: string, goalName: string) => Promise<SaveResult>;
   editSkill: (skillId: string, edit: SkillEdit) => Promise<SaveResult>;
+  archiveGoal: (goalId: string) => Promise<SaveResult>;
+  setSkillArchived: (skillId: string, archived: boolean) => Promise<SaveResult>;
 };
 
 /** One goal row. The pencil opens an inline rename; Escape cancels it. */
@@ -165,6 +168,24 @@ function GoalItem({ goal, isLoading, actions }: { goal: Goal; isLoading: boolean
         <Button variant="ghost" size="icon-sm" aria-label={`Rename goal ${goal.goalName}`} onClick={() => setDraft(goal.goalName)}>
           <Pencil />
         </Button>
+        <ConfirmDialog
+          trigger={(
+            <Button variant="ghost" size="icon-sm" aria-label={`Archive goal ${goal.goalName}`}>
+              <Archive />
+            </Button>
+          )}
+          title="Archive goal?"
+          description={goal.isCompleted
+            ? (
+                <>
+                  <span>{`“${goal.goalName}” leaves your goal list, but it stays completed: the skill keeps its XP and level.`}</span>
+                  <span>If you checked it off by mistake, cancel and uncheck it first.</span>
+                </>
+              )
+            : <span>{`“${goal.goalName}” leaves your goal list. It earned no XP, so the skill's progress doesn't change.`}</span>}
+          confirmLabel="Archive Goal"
+          onConfirm={() => actions.archiveGoal(goal.id)}
+        />
       </div>
     </li>
   );
@@ -198,6 +219,22 @@ function TasksTable({ selectedSkill, actions, loadingGoalIds }: { selectedSkill:
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <EditSkillDialog key={selectedSkill.id} skill={selectedSkill} onEditSkill={actions.editSkill} />
+          <ConfirmDialog
+            trigger={(
+              <Button variant="ghost" size="icon-sm" aria-label={`Archive skill ${selectedSkill.skillName}`}>
+                <Archive />
+              </Button>
+            )}
+            title="Archive skill?"
+            description={(
+              <>
+                <span>{`${selectedSkill.skillName} and its goals leave your dashboard. Its level, ${totalSkillXp} XP and completed goals are kept and still count in your summary.`}</span>
+                <span>While archived it can't be changed. Restore it any time from Archived skills; goals you archived one by one stay archived.</span>
+              </>
+            )}
+            confirmLabel="Archive Skill"
+            onConfirm={() => actions.setSkillArchived(selectedSkill.id, true)}
+          />
           <RankBadge rank={selectedSkill.rank} size="pill" />
         </div>
       </div>

@@ -4,7 +4,7 @@ import { apiError } from "@/src/lib/api-errors";
 import { getCurrentUser } from "@/src/lib/auth/sessions";
 import { parseGoalCommand, updateGoal } from "@/src/server/goals/update-goal";
 
-/** Accepts exactly one command: `{"isCompleted": boolean}` or `{"goalName": string}`. */
+/** Accepts exactly one command: `{"isCompleted": boolean}`, `{"goalName": string}` or `{"archived": boolean}`. */
 export async function PATCH(
   req: Request,
   ctx: { params: Promise<{ goalId: string }> },
@@ -17,7 +17,7 @@ export async function PATCH(
     const { goalId } = await ctx.params;
     const command = parseGoalCommand(await req.json().catch(() => null));
     if (command === null)
-      return apiError("INVALID_INPUT", "Send exactly one of {\"isCompleted\": boolean} or {\"goalName\": string}");
+      return apiError("INVALID_INPUT", "Send exactly one of {\"isCompleted\": boolean}, {\"goalName\": string} or {\"archived\": boolean}");
     if ("error" in command)
       return apiError("INVALID_INPUT", command.error, command.field);
 
