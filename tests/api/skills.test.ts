@@ -101,7 +101,7 @@ describe("/api/skills", () => {
       expect(res.data.skill.skillName).toBe("TypeScript Mastery");
       expect(res.data.skill.description).toBe("Learn advanced TypeScript");
       expect(res.data.skill.rank).toBe("A");
-      expect(res.data.skill.progress).toEqual({ level: 1, creditedGoals: 0, goalsInLevel: 0, goalsPerLevel: 4, totalSkillXp: 0 });
+      expect(res.data.skill.progress).toEqual({ level: 1, creditedGoals: 0, goalsInLevel: 0, goalsPerLevel: 4, totalSkillXp: 0, archivedCredits: 0 });
       expect(res.data.skill.goals).toEqual([]);
       expect(res.data.skill).not.toHaveProperty("currentXp");
     });
@@ -150,7 +150,7 @@ describe("/api/skills", () => {
       const { skill } = res.data;
       expect(skill.goals.map(goal => goal.goalName)).toEqual(goalNames);
       expect(skill.goals.every(goal => goal.id && goal.skillId === skill.id && !goal.isCompleted && goal.completedAt === null)).toBe(true);
-      expect(skill.progress).toEqual({ level: 1, creditedGoals: 0, goalsInLevel: 0, goalsPerLevel: 4, totalSkillXp: 0 });
+      expect(skill.progress).toEqual({ level: 1, creditedGoals: 0, goalsInLevel: 0, goalsPerLevel: 4, totalSkillXp: 0, archivedCredits: 0 });
 
       const list = await apiFetch<{ skills: Skill[] }>("/api/skills", { cookie: owner.cookie });
       const listed = list.data.skills.find(s => s.id === skill.id);

@@ -3,9 +3,8 @@ import { NextResponse } from "next/server";
 import { apiError } from "@/src/lib/api-errors";
 import { getCurrentUser } from "@/src/lib/auth/sessions";
 import { prisma } from "@/src/lib/prisma";
-import { goalViewSelect } from "@/src/server/goals/set-completion";
-import { progressBySkill } from "@/src/server/progress";
-import { createSkillWithGoals, parseCreateSkill, skillViewSelect } from "@/src/server/skills/create-skill";
+import { createSkillWithGoals, parseCreateSkill } from "@/src/server/skills/create-skill";
+import { findSkillViews } from "@/src/server/skills/skill-view";
 
 /** Creates a skill with optional initial goals atomically (BF-08). */
 export async function POST(req: Request) {
@@ -26,27 +25,23 @@ export async function POST(req: Request) {
   }
 }
 
-export async function GET() {
+const SCOPES = {
+  active: { archivedAt: null },
+  archived: { archivedAt: { not: null } },
+  all: {},
+} as const;
+
+/** Lists skills; `scope` is active (default), archived or all (BF-10). */
+export async function GET(req: Request) {
   const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const skills = await prisma.skill.findMany({
-    where: { userId: user.id },
-    orderBy: { createdAt: "asc" },
-    select: {
-      ...skillViewSelect,
-      goals: {
-        orderBy: { createdAt: "asc" },
-        select: goalViewSelect,
-      },
-    },
-  });
+  const scope = new URL(req.url).searchParams.get("scope") ?? "active";
+  if (!Object.hasOwn(SCOPES, scope))
+    return apiError("INVALID_INPUT", "scope must be active, archived or all", "scope");
 
-  // Progress covers every credited goal, independent of the listed rows.
-  const progress = await progressBySkill(prisma, skills.map(skill => skill.id));
-  return NextResponse.json({
-    skills: skills.map(skill => ({ ...skill, progress: progress.get(skill.id)! })),
-  }, { status: 200 });
+  const skills = await findSkillViews(prisma, { userId: user.id, ...SCOPES[scope as keyof typeof SCOPES] });
+  return NextResponse.json({ skills }, { status: 200 });
 }

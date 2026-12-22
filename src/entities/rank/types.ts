@@ -13,8 +13,10 @@ export type Skill = {
   skillName: string;
   description: string | null;
   rank: Rank;
-  /** Derived by the server from credited goals (BF-07). */
-  progress: SkillProgress;
+  /** Set while the skill is archived (BF-10). */
+  archivedAt: string | null;
+  /** Derived by the server from credited goals (BF-07); `archivedCredits` counts archived goals among them (BF-10). */
+  progress: SkillProgress & { archivedCredits: number };
   goals: Goal[];
 };
 
@@ -38,3 +40,6 @@ export type NewSkill = {
  * input from the API error, e.g. `goals[1].goalName`.
  */
 export type SaveResult = { ok: true } | { ok: false; error: string; field?: string };
+
+/** Fields of a skill edit (BF-09). Omitted fields stay unchanged; null clears the description. */
+export type SkillEdit = { skillName?: string; description?: string | null; rank?: Rank };

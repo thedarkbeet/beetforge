@@ -6,7 +6,7 @@
 
 A skill starts at level 1. Every four credited goals in that skill grant one level, at every rank. Rank sets the XP value of a completion. Reopening reverses credit. Removing a goal archives it and preserves earned credit.
 
-Status on 2026-12-21 after BF-07: the calculation is implemented in [`src/entities/progression/rules.ts`](../src/entities/progression/rules.ts) with [unit tests](../tests/unit/progression.test.ts). [Explicit completion](../src/server/goals/set-completion.ts) freezes rewards and the skill list derives progress from them. See the [API](API.md). Archive and rank editing are not implemented yet (BF-09, BF-10). The schema has archive columns, but nothing sets them.
+Status on 2026-12-21 after BF-07: the calculation is implemented in [`src/entities/progression/rules.ts`](../src/entities/progression/rules.ts) with [unit tests](../tests/unit/progression.test.ts). [Explicit completion](../src/server/goals/update-goal.ts) freezes rewards and the skill list derives progress from them. Rank editing (BF-09) changes only future awards. Archiving and restoring (BF-10) hide goals and skills without changing credit; `progress.archivedCredits` reports the hidden share. See the [API](API.md).
 
 ## Rank and pace
 
@@ -58,7 +58,7 @@ At rank B, four completed goals give level 2 at 0/200. Archiving one leaves thre
 - **XP rates.** C = 25, B = 50, A = 75, S = 100 per credited goal. Four credits per level at every rank.
 - **Repeat completion.** The first completion freezes the reward (`rewardRank`, `rewardXp`) on the goal. Reopening deactivates it without erasing it. Completing the same goal again restores the same amount, even if the skill rank changed. See the [mixed-rank example](DATABASE.md).
 - **Checked on creation.** Not supported. New goals always start open. The add-skill form has no completion checkbox and the API rejects `isCompleted` in a new goal. Completion is always a separate, explicit action.
-- **Dashboard.** The completed total includes archived completions, with a separate archived subtotal. This explains why the active list may be shorter.
+- **Dashboard.** The completed total includes archived completions, with a separate archived subtotal. This explains why the active list may be shorter. Implemented in the character panel (BF-11).
 
 ### Worked example
 
