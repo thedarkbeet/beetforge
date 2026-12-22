@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { Geist, Geist_Mono, Pixelify_Sans } from "next/font/google";
+import { connection } from "next/server";
 
 import "./globals.css";
 
@@ -26,11 +27,14 @@ export const metadata: Metadata = {
   description: "A gamified personal skills tracker. Set goals, complete them, earn XP and rank up your skills.",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // Render every page per request: the CSP nonce is new for each response, and
+  // prerendered HTML would carry no nonce, so its scripts would be blocked (BF-17).
+  await connection();
   return (
     <html lang="en">
       <body

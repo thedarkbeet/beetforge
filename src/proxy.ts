@@ -4,14 +4,17 @@ import { NextResponse } from "next/server";
 
 import { apiError } from "@/src/lib/api-errors";
 import { checkRequestIntegrity, parseTrustedOrigins, targetOriginOf } from "@/src/lib/request-integrity";
+import { buildContentSecurityPolicy, createNonce } from "@/src/lib/security-headers";
 
-const PUBLIC_ROUTES = ["/login", "/register", "/"];
+const SIGNED_OUT_ROUTES = ["/login", "/register", "/"];
 const APP_PREFIX = "/app";
 const API_PREFIX = "/api/";
 
-// Optional, so prisma/config's `env()`, which throws when a variable is unset, does not fit.
-// eslint-disable-next-line node/no-process-env
+// Optional variables, so prisma/config's `env()`, which throws when one is unset, does not fit.
+/* eslint-disable node/no-process-env */
 const trustedOrigins = parseTrustedOrigins(process.env.TRUSTED_ORIGINS);
+const cspOptions = { dev: process.env.NODE_ENV === "development", preview: process.env.VERCEL_ENV === "preview" };
+/* eslint-enable node/no-process-env */
 
 /** Rejects cross-origin writes and non-JSON bodies before any handler runs (BF-14). */
 function guardApi(req: NextRequest) {
@@ -28,15 +31,25 @@ function guardApi(req: NextRequest) {
   return res;
 }
 
-export function proxy(req: NextRequest) {
+/**
+ * Renders a page under a Content Security Policy with a fresh nonce (BF-17).
+ * Next.js reads the nonce from the request's CSP header and applies it to its
+ * scripts; the response header enforces the same policy in the browser.
+ */
+function withCsp(req: NextRequest) {
+  const csp = buildContentSecurityPolicy({ nonce: createNonce(), ...cspOptions });
+  const headers = new Headers(req.headers);
+  headers.set("Content-Security-Policy", csp);
+  const res = NextResponse.next({ request: { headers } });
+  res.headers.set("Content-Security-Policy", csp);
+  return res;
+}
+
+/** Redirects between the signed-out pages and the dashboard by cookie presence. */
+function redirectForSession(req: NextRequest) {
   const { pathname } = req.nextUrl;
-  if (pathname.startsWith(API_PREFIX))
-    return guardApi(req);
-
   const session = req.cookies.get("session")?.value;
-
   const isAppRoute = pathname === APP_PREFIX || pathname.startsWith(`${APP_PREFIX}/`);
-  const isPublicRoute = PUBLIC_ROUTES.includes(pathname);
 
   // unauthenticated, redirect to login
   if (isAppRoute && !session) {
@@ -47,22 +60,23 @@ export function proxy(req: NextRequest) {
   }
 
   // authenticated, redirect to app
-  if (session && (pathname === "/login" || pathname === "/register" || pathname === "/")) {
+  if (session && SIGNED_OUT_ROUTES.includes(pathname)) {
     const url = req.nextUrl.clone();
     url.pathname = "/app";
     return NextResponse.redirect(url);
   }
 
-  // otherwise, redirect to home
-  if (!isAppRoute && !isPublicRoute) {
-    const url = req.nextUrl.clone();
-    url.pathname = "/";
-    return NextResponse.redirect(url);
-  }
+  return null;
+}
 
-  return NextResponse.next();
+export function proxy(req: NextRequest) {
+  if (req.nextUrl.pathname.startsWith(API_PREFIX))
+    return guardApi(req);
+  return redirectForSession(req) ?? withCsp(req);
 }
 
 export const config = {
-  matcher: ["/api/:path*", "/app/:path*", "/login", "/register", "/"],
+  // API routes, and every page path: anything outside Next.js assets without
+  // a file extension, so unknown paths get the CSP on their 404 page too.
+  matcher: ["/api/:path*", "/((?!api/|_next/static|_next/image|.*\\.).*)"],
 };
