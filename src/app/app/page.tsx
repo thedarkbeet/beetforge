@@ -23,6 +23,14 @@ type PostOutcome<T>
 type Unconfirmed = { key: string; match: (list: Skill[]) => boolean };
 
 /**
+ * The session expired or was revoked. The 401 response cleared the cookie, so
+ * the proxy lets the login page open; a full navigation drops this account's state.
+ */
+function signInAgain() {
+  window.location.assign("/login");
+}
+
+/**
  * A 4xx means the server refused the request and stored nothing. A network
  * failure, a 5xx or an unreadable success leaves the outcome uncertain.
  */
@@ -38,6 +46,8 @@ async function sendJson<T>(method: "POST" | "PATCH", url: string, body: unknown)
   catch {
     return { kind: "uncertain" };
   }
+  if (res.status === 401)
+    signInAgain();
   const data = await res.json().catch(() => null);
   if (res.ok && data)
     return { kind: "ok", data: data as T };
@@ -88,6 +98,8 @@ export default function HomePage() {
   const fetchSkills = async (): Promise<Skill[]> => {
     // Archived skills too: they count in the summary and can be restored.
     const res = await fetch("/api/skills?scope=all");
+    if (res.status === 401)
+      signInAgain();
     if (!res.ok) {
       throw new Error("Failed to fetch skills");
     }
@@ -261,6 +273,10 @@ export default function HomePage() {
         body: JSON.stringify({ isCompleted: !current.isCompleted }),
       });
 
+      if (res.status === 401) {
+        signInAgain();
+        return;
+      }
       if (!res.ok) {
         throw new Error("Failed to update goal");
       }

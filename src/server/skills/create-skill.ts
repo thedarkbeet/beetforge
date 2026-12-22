@@ -15,23 +15,36 @@ export type CreateSkillInput = {
   goals: NewGoalInput[];
 };
 
+const CREATE_FIELDS = ["skillName", "description", "rank", "goals"];
+
 /**
  * Validates a complete skill draft before anything is written (BF-08).
- * The skill fields keep their earlier coercion; `goals` is optional and every
- * entry must be a valid NewGoal. The first invalid field is reported.
+ * Fields must have their documented types (BF-12): nothing is coerced, and
+ * any other field, such as an owner ID or progress, is rejected. `goals` is
+ * optional and every entry must be a valid NewGoal. The first invalid field
+ * is reported.
  */
 export function parseCreateSkill(body: unknown): Parsed<CreateSkillInput> {
-  const input = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
+  if (typeof body !== "object" || body === null || Array.isArray(body))
+    return { ok: false, field: "", error: "Send a JSON object describing the skill" };
+  const input = body as Record<string, unknown>;
 
-  const skillName = String(input.skillName ?? "").trim();
+  const unknown = Object.keys(input).find(key => !CREATE_FIELDS.includes(key));
+  if (unknown)
+    return { ok: false, field: unknown, error: `Unknown skill field: ${unknown}` };
+
+  const skillName = typeof input.skillName === "string" ? input.skillName.trim() : "";
   if (!skillName)
     return { ok: false, field: "skillName", error: "Skill name is required" };
 
-  const rank = String(input.rank ?? "B").toUpperCase() as Rank;
-  if (!RANKS.includes(rank))
+  // Omitted or null rank defaults to B; the handler uppercases it.
+  const rank = input.rank == null ? "B" : typeof input.rank === "string" ? input.rank.toUpperCase() as Rank : null;
+  if (!rank || !RANKS.includes(rank))
     return { ok: false, field: "rank", error: "Invalid rank" };
 
-  const description = input.description != null ? String(input.description).trim() || null : null;
+  if (input.description != null && typeof input.description !== "string")
+    return { ok: false, field: "description", error: "Description must be a string or null" };
+  const description = input.description?.trim() || null;
 
   const rawGoals = input.goals ?? [];
   if (!Array.isArray(rawGoals))

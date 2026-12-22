@@ -16,17 +16,22 @@ Write the smallest test that would catch the behavior breaking. For a bug, repro
 
 ## Current baseline
 
-Source inventory on 2026-12-21 after BF-07. Counts are declarations, not a passing test report.
+Source inventory on 2026-12-22 after BF-12. Counts are declarations; the BF-12 run passed all of them.
 
-| Suite                                                    |   Cases | Examples in source                                                                                                      |
-| -------------------------------------------------------- | ------: | ----------------------------------------------------------------------------------------------------------------------- |
-| [Authentication](../tests/api/auth.test.ts)              |      12 | Registration validation, duplicate email, login, identity, logout cookie                                                |
-| [Skills](../tests/api/skills.test.ts)                    |       9 | Empty list, authentication, rank validation, API default B, nested goals                                                |
-| [Goals](../tests/api/goals.test.ts)                      |      26 | Goal creation, explicit completion, rejected bodies, level boundary, frozen reward, row lock, concurrency, failed write |
-| [DB guard](../tests/unit/db-guard.test.ts)               |      10 | Missing, mismatched, non-test and remote targets; no credentials in errors                                              |
-| [Progression](../tests/unit/progression.test.ts)         |      52 | Credits per level at each rank, mixed ranks, worked example, boundary reversal                                          |
-| [Reward backfill](../tests/data/reward-backfill.test.ts) |      13 | Both migrations and rollbacks, preview, idempotent backfill, refusals, constraints                                      |
-| **Total**                                                | **122** | Three HTTP integration files, two unit files and one data file                                                          |
+| Suite                                                        |   Cases | Examples in source                                                                                                      |
+| ------------------------------------------------------------ | ------: | ----------------------------------------------------------------------------------------------------------------------- |
+| [Authentication](../tests/api/auth.test.ts)                  |      23 | Registration and login outcomes, logout, session lifecycle, malformed and mistyped credentials, concurrent registration |
+| [Skills](../tests/api/skills.test.ts)                        |      27 | Authentication, rank validation, default B, nested draft goals, rejected types and server-owned fields, rollback        |
+| [Goals](../tests/api/goals.test.ts)                          |      31 | Goal creation, explicit completion, rejected bodies, level boundary, frozen reward, row lock, concurrency, failed write |
+| [Edit](../tests/api/edit.test.ts)                            |      15 | Skill edits, rename, rank change affecting future awards only                                                           |
+| [Archive](../tests/api/archive.test.ts)                      |      15 | Archive and restore, read-only rules, scopes, concurrent archive, goal creation racing an archive                       |
+| [Isolation](../tests/api/isolation.test.ts)                  |      11 | Two accounts: reads in every scope, foreign 404 equal to missing, unchanged stores, restored data, concurrency, fields  |
+| [DB guard](../tests/unit/db-guard.test.ts)                   |      10 | Missing, mismatched, non-test and remote targets; no credentials in errors                                              |
+| [Progression](../tests/unit/progression.test.ts)             |      52 | Credits per level at each rank, mixed ranks, worked example, boundary reversal                                          |
+| [Character summary](../tests/unit/character-summary.test.ts) |       3 | Empty account, product example, archived credit counted once                                                            |
+| [Session expiry](../tests/unit/session-expiry.test.ts)       |       3 | Deadline is inclusive, 30-day lifetime                                                                                  |
+| [Reward backfill](../tests/data/reward-backfill.test.ts)     |      13 | Both migrations and rollbacks, preview, idempotent backfill, refusals, constraints                                      |
+| **Total**                                                    | **203** | Six HTTP integration files, four unit files and one data file                                                           |
 
 [Vitest](../vitest.config.ts) defines three projects that run in order: `unit`, `api`, then `data`. `unit` runs `tests/unit/**/*.test.ts` without a database or server. `data` runs `tests/data/**/*.test.ts` against the guarded test database without a server. Its maintenance rehearsals act on the whole database, so it runs after `api`. Each project sets an explicit `sequence.groupOrder`: a non-parallel project left at the default 0 is moved to a final group. `api` runs `tests/api/**/*.test.ts` sequentially, one file at a time. Its [global setup](../tests/vitest.global-setup.ts) runs the [database guard](../tests/helpers/db-guard.ts), then starts a [Next.js development server](../tests/helpers/next-server.ts) on an available port with the current Node binary and waits for a JSON 401 from `GET /api/auth/me`. The [HTTP helper](../tests/helpers/http.ts) sends JSON and optional cookies. [Fixtures](../tests/helpers/fixtures.ts) register synthetic users and create skills and goals per case, so any single case can run on its own. The [Prisma helper](../tests/helpers/prisma.ts) runs the guard on import and deletes only the users a file created.
 
@@ -60,7 +65,7 @@ Use unique synthetic users per test and clean up only records created by that te
 
 ## Remaining harness improvements
 
-1. **Check the response body.** The HTTP helper substitutes an empty object when JSON parsing fails. Assert status, expected content type and required fields. For malformed JSON and wrong-media-type cases, use a raw request helper because the current wrapper serializes bodies.
+1. **Check the response body.** The HTTP helper substitutes an empty object when JSON parsing fails. Assert status, expected content type and required fields. Send malformed JSON with the helper's `rawBody` option (BF-12); wrong-media-type cases still need it once request protection ships.
 2. **Redact server logs.** The server helper echoes Next.js output. Keep startup failures visible without printing environment values.
 
 ## Progression test plan
@@ -98,10 +103,10 @@ The explicit-state PATCH shipped in BF-07 and nested creation in BF-08. The body
 
 Playwright is a future option. Start with these manual journeys and automate them once the UI stabilizes.
 
-- Create an account, log in, save a skill with an initial goal, reload, complete the goal and verify persistence. Log out and confirm the next account starts with its own data.
+- Create an account, log in, save a skill with an initial goal, reload, complete the goal and verify persistence. Log out and confirm the next account starts with its own data. Passed with session expiry, revocation and a forged cookie in the BF-12 browser check on 2026-12-22.
 - Fail a nested save, verify the draft survives, retry and confirm a single saved skill. Passed in the BF-08 browser check on 2026-12-22 (see [Roadmap](ROADMAP.md)). Archive and restore a skill on a narrow viewport (BF-11 browser check).
 
-Map the [security acceptance checks](SECURITY.md) to the lowest layer that can demonstrate them. Some checks require deployed configuration or future controls.
+Map the [security acceptance checks](SECURITY.md) to the lowest layer that can demonstrate them. The [BF-12 record](SECURITY.md#bf-12-verification-record-2026-12-22) states which ones have local evidence. Some checks require deployed configuration or future controls.
 
 | ID     | Evidence to collect                                                                                                                        |
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------ |

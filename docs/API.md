@@ -4,7 +4,7 @@
 
 ## 1. Current contract
 
-Reviewed on 2026-12-22 against the [route handlers](../src/app/api/), [dashboard](../src/app/app/page.tsx) and [API tests](../tests/api/) after BF-08. Examples use illustrative IDs and timestamps.
+Reviewed on 2026-12-22 against the [route handlers](../src/app/api/), [dashboard](../src/app/app/page.tsx) and [API tests](../tests/api/) after BF-12. Examples use illustrative IDs and timestamps.
 
 **A skill and its initial goals are created in one request** (BF-08). `POST /api/skills` takes optional `goals`, validates the whole draft first and saves everything or nothing. Both create routes reject `isCompleted` in a new goal.
 
@@ -14,12 +14,12 @@ Use the same origin and the `/api` prefix shown below. Send JSON bodies with `Co
 
 ### Authentication
 
-| Method and path           | Body        | Success                                  | Expected failures                                                 |
-| ------------------------- | ----------- | ---------------------------------------- | ----------------------------------------------------------------- |
-| `POST /api/auth/register` | Credentials | 201 `{ user: { id, email, createdAt } }` | 400 missing email or short password, 409 email already registered |
-| `POST /api/auth/login`    | Credentials | 200 `{"ok":true}` and a session cookie   | 400 missing credentials, 401 incorrect credentials                |
-| `GET /api/auth/me`        | None        | 200 `{ user: { id, email } }`            | 401 absent, expired or invalid session                            |
-| `POST /api/auth/logout`   | None        | 200 `{"ok":true}` even without a cookie  | No session required                                               |
+| Method and path           | Body        | Success                                  | Expected failures                                                               |
+| ------------------------- | ----------- | ---------------------------------------- | ------------------------------------------------------------------------------- |
+| `POST /api/auth/register` | Credentials | 201 `{ user: { id, email, createdAt } }` | 400 invalid body, missing email or short password, 409 email already registered |
+| `POST /api/auth/login`    | Credentials | 200 `{"ok":true}` and a session cookie   | 400 invalid body or missing credentials, 401 incorrect credentials              |
+| `GET /api/auth/me`        | None        | 200 `{ user: { id, email } }`            | 401 absent, expired or invalid session                                          |
+| `POST /api/auth/logout`   | None        | 200 `{"ok":true}` even without a cookie  | No session required                                                             |
 
 Example credentials for a disposable test account
 
@@ -30,9 +30,9 @@ Example credentials for a disposable test account
 }
 ```
 
-Registration does not log the user in. Both handlers trim and lowercase email. Registration checks that the normalized email is nonempty and the password has at least eight characters. The handler does not check email syntax. Both handlers coerce input to strings. Invalid JSON currently reaches their 500 catch blocks.
+Registration does not log the user in. Both handlers trim and lowercase email. Registration checks that the normalized email is nonempty and the password has at least eight characters. The handler does not check email syntax. Both handlers require a JSON object whose `email` and `password` are strings. Malformed JSON, another body shape or another type returns 400 without a session (BF-12). Concurrent registrations of the same email create one account: one request returns 201 and the others 409.
 
-Login sets the `session` cookie for 30 days with HttpOnly, SameSite=Lax, path `/` and Secure in production. Same-origin browser requests use the cookie automatically. Non-browser test clients must retain it between requests. Logout removes the matching session and expires the cookie when present. See [session implementation](../src/lib/auth/sessions.ts).
+Login sets the `session` cookie for 30 days with HttpOnly, SameSite=Lax, path `/` and Secure in production. Same-origin browser requests use the cookie automatically. Non-browser test clients must retain it between requests. Logout removes the matching session and expires the cookie when present. Other sessions of the same account stay valid. A session is expired once its deadline is reached. A protected request with an unknown or expired session returns 401, expires the cookie in that response and deletes an expired record, so the [proxy](../src/proxy.ts) no longer redirects the browser from `/login` to a dashboard it cannot load. On a 401 the dashboard navigates to `/login`. See [session implementation](../src/lib/auth/sessions.ts).
 
 ### Skills and goals
 
@@ -46,7 +46,7 @@ All operations below require a valid session. Missing or invalid sessions return
 | `PATCH /api/skills/:skillId`      | SkillCommand | 200 `{ skill: SkillView, changed: boolean }` | 400 `INVALID_INPUT`, 404 `NOT_FOUND`, 409 `ARCHIVED_RESOURCE`              |
 | `PATCH /api/goals/:goalId`        | GoalCommand  | 200 GoalResult                               | 400 `INVALID_INPUT`, 404 `NOT_FOUND`, 409 `ARCHIVED_RESOURCE`              |
 
-TypeScript notation below describes JSON over HTTP. These are documentation types. The server accepts some coerced values beyond the intended input types.
+TypeScript notation below describes JSON over HTTP. These are documentation types. The create and PATCH routes reject other value types; only rank is normalized to upper case.
 
 ```ts
 type Rank = "S" | "A" | "B" | "C";
@@ -81,13 +81,13 @@ type GoalResult = { goal: GoalView; progress: Progress; changed: boolean; xpDelt
 ```
 
 - The list returns `{"skills":[]}` for a new account. Skills and nested goals are ordered by ascending creation time. There is no pagination. `scope` selects skills by their own archive state: `active` (default), `archived` or `all`. Every scope lists only individually unarchived goals, also inside an archived skill. The dashboard reads `scope=all`. `progress` is derived on every read from completed goals and their frozen rewards. The legacy `level`, `currentXp` and `nextLevelXp` columns are no longer returned.
-- Skill creation trims the name and description. A blank description becomes null. Omitted or null rank defaults to B in the handler. The schema default is C. The handler uppercases rank without trimming it.
+- Skill creation trims the name and description. A blank description becomes null. Omitted or null rank defaults to B in the handler. The schema default is C. The handler uppercases rank without trimming it. A non-string `skillName`, `description` or `rank` returns 400 with that `field`, and so does any other top-level field, such as `userId` or `level`, because the server assigns the owner and derives progress (BF-12).
 - Skill creation validates the complete draft before writing and reports the first invalid input, for example `{"error":"Goal name is required","code":"INVALID_INPUT","field":"goals[1].goalName"}`. `goals` may be omitted or empty. Each entry must be an object whose only field is a nonblank string `goalName`. `isCompleted` is rejected because new goals always start open (BF-04), and so is any other field. The skill and all goals are saved in one transaction: a failed goal write stores nothing. The response returns the goals with their IDs in draft order.
-- Goal creation applies the same NewGoal rules, so `field` is `goalName`, `isCompleted` or the unknown key. Malformed JSON on either create route is treated as missing input after authorization and resource checks.
+- Goal creation applies the same NewGoal rules, so `field` is `goalName`, `isCompleted` or the unknown key. Malformed JSON on either create route returns 400 `INVALID_INPUT` after authorization and resource checks: without `field` on skill creation, which also rejects any non-object body, and with `field:"goalName"` on goal creation. Goal creation takes the same skill row lock as other writes and checks ownership and the archive state under it, so a goal is never added to a skill archived concurrently (BF-12).
 - Creates are not idempotent. The [dashboard](../src/app/app/page.tsx) closes the form only after a confirmed save. After a network failure, a 5xx or an unreadable success it rereads `GET /api/skills` and treats a new skill (or goal) with the submitted names as saved. If the list cannot be read either, it checks again before sending the next create, so resubmitting an unchanged draft whose response was lost does not save it twice.
 - Skill PATCH applies one or more of `skillName`, `description` and `rank`. Omitted fields stay unchanged; a null or blank description clears it, and rank is uppercased. An empty patch, unknown fields and invalid types return 400 with `field` where it applies. A missing or foreign skill returns 404. `changed` is false when every value already matched. The edit takes the same skill row lock as goal changes. A new rank applies only to goals completed afterwards: completed goals keep their frozen reward, and progress is unchanged by the edit itself.
 - `{"goalName": string}` renames a goal after trimming it. It never changes completion or credit, so `xpDelta` is 0. A blank name returns 400 with `field:"goalName"`.
-- Goal PATCH checks ownership through the parent skill, and a missing or foreign goal returns 404. Changes to one skill are serialized with a row lock. The first completion freezes the reward at the skill's current rank (C/B/A/S = 25/50/75/100). Reopening keeps it dormant, and completing again restores the same amount. `xpDelta` is the effect of this request. Repeating the current state returns `changed:false` and `xpDelta:0`. A failed write changes nothing and returns 500 `INTERNAL_ERROR`. Under an archived skill every goal command and goal creation returns 409 `ARCHIVED_RESOURCE`. An archived goal accepts only `{"archived":false}`; completion and rename return 409.
+- Goal PATCH requires both the goal and its parent skill to belong to the session user. A missing or foreign goal returns 404 with the same body. Changes to one skill are serialized with a row lock. The first completion freezes the reward at the skill's current rank (C/B/A/S = 25/50/75/100). Reopening keeps it dormant, and completing again restores the same amount. `xpDelta` is the effect of this request. Repeating the current state returns `changed:false` and `xpDelta:0`. A failed write changes nothing and returns 500 `INTERNAL_ERROR`. Under an archived skill every goal command and goal creation returns 409 `ARCHIVED_RESOURCE`. An archived goal accepts only `{"archived":false}`; completion and rename return 409.
 - `{"archived": boolean}` archives or restores a goal or a skill. It must be sent alone. Archiving hides without touching completion, so credit and XP stay in `progress` (`archivedCredits` counts the hidden share) and `xpDelta` is 0. Restoring awards nothing. A skill's flag never changes its goals' own flags, so restoring a skill shows exactly the goals that were visible before. Repeating the current state returns `changed:false`. Archive commands take the same skill row lock as completions, so concurrent archive and reopen requests apply in some order and never lose credit. There is no physical deletion.
 - The [dashboard](../src/app/app/page.tsx) sends the desired state, renders the returned goal and `progress`, and reloads the list after a failed or uncertain request.
 

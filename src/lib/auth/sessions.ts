@@ -2,10 +2,10 @@ import { cookies } from "next/headers";
 import crypto from "node:crypto";
 import { env } from "prisma/config";
 
+import { isSessionExpired, sessionExpiresAt } from "@/src/lib/auth/session-expiry";
 import { prisma } from "@/src/lib/prisma";
 
 const COOKIE_NAME = "session";
-const SESSION_TTL_DAYS = 30;
 
 function sha256(input: string) {
   return crypto.createHash("sha256").update(input).digest("hex");
@@ -19,7 +19,7 @@ export async function createSession(userId: string) {
   const token = newToken();
   const tokenHash = sha256(token);
 
-  const expiresAt = new Date(Date.now() + SESSION_TTL_DAYS * 24 * 60 * 60 * 1000);
+  const expiresAt = sessionExpiresAt();
 
   await prisma.session.create({
     data: { userId, tokenHash, expiresAt },
@@ -35,6 +35,18 @@ export async function createSession(userId: string) {
   });
 }
 
+/** Expires the session cookie in the current response. */
+async function clearSessionCookie() {
+  const cookieStore = await cookies();
+  cookieStore.set(COOKIE_NAME, "", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: env("NODE_ENV") === "production",
+    path: "/",
+    expires: new Date(0),
+  });
+}
+
 export async function deleteSession() {
   const cookieStore = await cookies();
   const token = cookieStore.get(COOKIE_NAME)?.value;
@@ -45,13 +57,7 @@ export async function deleteSession() {
     where: { tokenHash: sha256(token) },
   });
 
-  cookieStore.set(COOKIE_NAME, "", {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: env("NODE_ENV") === "production",
-    path: "/",
-    expires: new Date(0),
-  });
+  await clearSessionCookie();
 }
 
 export async function getCurrentUser() {
@@ -65,10 +71,13 @@ export async function getCurrentUser() {
     include: { user: true },
   });
 
-  if (!session)
+  // A stale cookie is cleared so the proxy stops treating the browser as signed in.
+  if (!session || isSessionExpired(session.expiresAt)) {
+    if (session)
+      await prisma.session.deleteMany({ where: { id: session.id } });
+    await clearSessionCookie();
     return null;
-  if (session.expiresAt < new Date())
-    return null;
+  }
 
   return { id: session.user.id, email: session.user.email };
 }

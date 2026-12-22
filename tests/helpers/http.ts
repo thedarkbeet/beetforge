@@ -3,6 +3,8 @@ import { inject } from "vitest";
 export type FetchOptions = {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
+  /** Sent verbatim as a JSON request, e.g. malformed JSON. Overrides `body`. */
+  rawBody?: string;
   cookie?: string;
   headers?: Record<string, string>;
 };
@@ -23,7 +25,7 @@ export async function apiFetch<T = unknown>(
   options: FetchOptions = {},
 ): Promise<ApiResponse<T>> {
   const baseUrl = inject("baseUrl");
-  const { method = "GET", body, cookie, headers = {} } = options;
+  const { method = "GET", body, rawBody, cookie, headers = {} } = options;
 
   const url = `${baseUrl}${path.startsWith("/") ? path : `/${path}`}`;
 
@@ -31,7 +33,8 @@ export async function apiFetch<T = unknown>(
     ...headers,
   };
 
-  if (body !== undefined) {
+  const payload = rawBody ?? (body !== undefined ? JSON.stringify(body) : undefined);
+  if (payload !== undefined) {
     reqHeaders["Content-Type"] = "application/json";
   }
 
@@ -42,7 +45,7 @@ export async function apiFetch<T = unknown>(
   const res = await fetch(url, {
     method,
     headers: reqHeaders,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    body: payload,
     redirect: "manual",
   });
 

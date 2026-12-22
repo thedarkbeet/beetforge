@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 import { apiError } from "@/src/lib/api-errors";
 import { getCurrentUser } from "@/src/lib/auth/sessions";
-import { prisma } from "@/src/lib/prisma";
+import { createGoal } from "@/src/server/goals/create-goal";
 import { parseNewGoal } from "@/src/server/goals/new-goal";
 
 export async function POST(
@@ -15,36 +15,17 @@ export async function POST(
       return apiError("UNAUTHORIZED", "Unauthorized");
 
     const { skillId } = await ctx.params;
+    const input = parseNewGoal(await req.json().catch(() => null));
 
-    const skill = await prisma.skill.findFirst({
-      where: { id: skillId, userId: user.id },
-      select: { archivedAt: true },
-    });
-
-    if (!skill)
+    const outcome = await createGoal(user.id, skillId, input);
+    if (outcome.status === "not_found")
       return apiError("NOT_FOUND", "Skill not found");
-    if (skill.archivedAt)
+    if (outcome.status === "archived")
       return apiError("ARCHIVED_RESOURCE", "Restore the skill before adding goals");
+    if (outcome.status === "invalid")
+      return apiError("INVALID_INPUT", outcome.error, outcome.field);
 
-    const parsed = parseNewGoal(await req.json().catch(() => null));
-    if (!parsed.ok)
-      return apiError("INVALID_INPUT", parsed.error, parsed.field);
-
-    const goal = await prisma.goal.create({
-      data: {
-        userId: user.id,
-        skillId,
-        goalName: parsed.value.goalName,
-      },
-      select: {
-        id: true,
-        goalName: true,
-        isCompleted: true,
-        createdAt: true,
-      },
-    });
-
-    return NextResponse.json({ goal }, { status: 201 });
+    return NextResponse.json({ goal: outcome.goal }, { status: 201 });
   }
   catch {
     return apiError("INTERNAL_ERROR", "server error");
