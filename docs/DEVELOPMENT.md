@@ -150,7 +150,7 @@ Expect the schema to be up to date before starting Next.js. Register a new local
 1. In a private browser window, open `/api/auth/me` without signing in. Expect HTTP 401. This checks the route, not database connectivity.
 2. Open `/app` and confirm a redirect to login. Register at `/register`, then log in at `/login`. Registration alone does not start a session.
 3. On the local database, create a skill with a description, rank and one goal. Reload. Select the skill and mark its goal complete once. Reload again to verify persistence.
-4. Log out. Check that `/api/auth/me` returns 401 again. XP changes and archive controls are planned features. See [API](API.md) for the current contract.
+4. Log out. Check that `/api/auth/me` returns 401 again. For XP, levels, archive and account switching, walk through the [MVP acceptance matrix](ROADMAP.md#mvp-acceptance-matrix). See [API](API.md) for the current contract.
 
 ## Development loop
 
