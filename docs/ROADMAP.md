@@ -2,7 +2,7 @@
 
 [Contributor guide](../AGENTS.md) · [Product and MVP](PRODUCT.md) · [Architecture](ARCHITECTURE.md)
 
-**Next task: BF-01.** Restore a reproducible install before changing the schema. The first product milestone is a private MVP for two separate accounts. A user should be able to return after a week, find the next goal and trust the progress they see.
+**Next task: BF-03.** Finish the baseline evidence (API suite and smoke test) before changing the schema. The first product milestone is a private MVP for two separate accounts. A user should be able to return after a week, find the next goal and trust the progress they see.
 
 ## Baseline
 
@@ -25,15 +25,18 @@ Development started in January 2026 and resumed in December. Reviewed on 2026-12
 
 ## 0.1.1 — Restore the baseline
 
-- [ ] **BF-01 · P0 · Dependency compatibility** — Review the local manifest and lockfile diff. Use the [Prisma 7 recovery guide](DEVELOPMENT.md#recover-the-prisma-7-baseline) to compare against the committed baseline. Preserve unrelated edits. Choose a compatible set for the existing generator and verify a frozen install, schema validation and client generation on a fresh copy. Keep a Prisma 8 port separate.
-- [ ] **BF-02 · P0 · Database isolation** — After BF-01, prepare independent development and disposable test databases. Verify the application, CLI and cleanup helper destinations. Reject missing or mismatched test targets before writes. Apply migrations on the disposable instance. See [Testing](TESTING.md).
+- [x] **BF-01 · P0 · Dependency compatibility** — Prisma packages are pinned to a compatible 7.x set (see the [Prisma 7 guide](DEVELOPMENT.md#recover-the-prisma-7-baseline)). Frozen install, schema validation and client generation pass. Keep a Prisma 8 port separate.
+- [x] **BF-02 · P0 · Database isolation** — Compose `postgres-test` service (profile `test`, `127.0.0.1:55432`, tmpfs). A fail-closed [guard](../tests/helpers/db-guard.ts) runs before server start, cleanup and test migrations; it rejects missing, mismatched, non-`_test` and non-local targets (10 unit cases). The nested Prisma config was removed. Migrations applied to `beetforge_test` on 2026-12-21. See [Testing](TESTING.md).
 - [ ] **BF-03 · P0 · Baseline evidence** — After BF-02, run lint, application type checks, the API suite and a production build. Fix fixture ordering so login and goal cases pass individually. Follow the [smoke test](DEVELOPMENT.md#smoke-test). Record any platform-specific blocker.
+  - 2026-12-21, Windows 11, Node 26.8.1: `pnpm lint`, `pnpm typecheck` (application and tests), `pnpm test:unit` and `pnpm build` pass. Fixture ordering removed from all three API files. Fixed blocker: the test server spawned `pnpm.cmd` without a shell, which fails with `spawn EINVAL` on Windows; it now runs the Next.js CLI with the current Node binary. Readiness now requires a JSON 401 from `/api/auth/me`.
+  - 2026-12-21: `pnpm test` passes 44/44 (unit 10, API 34) against `127.0.0.1:55432/beetforge_test`. Previously order-dependent cases (login, `/me`, goal reopen, goal `skillId`, skills list) pass when run alone. The test database holds no rows after the runs. The local `next dev` must be stopped first because a second dev server cannot acquire `.next/dev/lock`.
+  - 2026-12-21 browser smoke test passed. It surfaced the precheck button in the add-skill form, which completed goals at creation. Removed per BF-04 together with the follow-up PATCH in the dashboard; a regression case proves new goals are created open (45/45).
 
 **Exit check:** From a clean checkout, register, log in, create a skill and goal, toggle it once, reload and log out. Repeat the API suite without changing the development account. Document the working versions and results.
 
 ## 0.2.0 — Make progress reliable
 
-- [ ] **BF-04 · P1 · Resolve reward and display policy** — Can start during baseline work. Confirm the [proposed XP rates](GAMIFICATION.md), repeat completion after reopening, checked goals at creation and which archived items appear in summary counts. Record decisions and one worked example before relying on them in code.
+- [x] **BF-04 · P1 · Resolve reward and display policy** — Decided 2026-12-21 and recorded with a worked example in [Gamification](GAMIFICATION.md#reward-and-display-policy-bf-04-decided-2026-12-21): C/B/A/S = 25/50/75/100 XP, frozen first reward across reopening, no completed goals at creation, archived completions counted with a subtotal.
 - [ ] **BF-05 · P0 · Prepare data changes** — After BF-03 and BF-04, follow the [migration plan](DATABASE.md). Rehearse an additive migration on synthetic historical records. Check ownership, preview differences in prior totals and agree on missing reward values. Verify a second backfill changes nothing. Preserve rollback options. No live backfill is authorized here.
 - [ ] **BF-06 · P1 · Pure progression rules** — After BF-01 and BF-04, add a unit suite that runs without Next.js or a database. Verify 0, 3, 4, 5, 16 and 36 credits, mixed ranks and reversal at a level boundary. Count credited goals for levels and sum saved awards for XP.
 - [ ] **BF-07 · P0 · Explicit completion** — After BF-05 and BF-06, ship the [new PATCH behavior](API.md), both dashboard callers and tests together. Reject ambiguous requests. Check ownership, serialize changes to the same skill, and return committed progress. Prove that a duplicate completion grants one reward and failed writes leave both records unchanged.

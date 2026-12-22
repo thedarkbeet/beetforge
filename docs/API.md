@@ -126,7 +126,7 @@ Default both filters to `active`. Skill scope selects parents. List items includ
 ### Proposed DTOs
 
 ```ts
-type NewGoal = { goalName: string; isCompleted?: boolean };
+type NewGoal = { goalName: string };
 type Progress = {
   level: number;
   creditedGoals: number;
@@ -156,7 +156,7 @@ type GoalResult = {
 };
 ```
 
-`Rank`, `GoalRow` and `CreateSkill` are defined in section 1. Keep B as the omitted API rank for compatibility. Validate nonblank trimmed names. A null description clears it. Default new goals to open. Whether to grant initial credit for prechecked goals must be confirmed before enabling that option. If enabled, process it exactly once inside creation.
+`Rank`, `GoalRow` and `CreateSkill` are defined in section 1. Keep B as the omitted API rank for compatibility. Validate nonblank trimmed names. A null description clears it. New goals always start open. Reject `isCompleted` in a new goal with 400 `INVALID_INPUT` ([decided](GAMIFICATION.md#reward-and-display-policy-bf-04-decided-2026-12-21) in BF-04).
 
 ### Create a skill with initial goals
 

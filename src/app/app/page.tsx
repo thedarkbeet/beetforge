@@ -94,27 +94,12 @@ export default function HomePage() {
           continue;
         }
 
+        // New goals always start open; completion is a separate action.
         const { goal: createdGoal } = await goalRes.json();
-
-        // 3. If goal was marked as completed, toggle it
-        if (goal.isCompleted) {
-          const toggleRes = await fetch(`/api/goals/${createdGoal.id}`, {
-            method: "PATCH",
-          });
-          if (toggleRes.ok) {
-            const { goal: toggledGoal } = await toggleRes.json();
-            createdGoals.push(toggledGoal);
-          }
-          else {
-            createdGoals.push(createdGoal);
-          }
-        }
-        else {
-          createdGoals.push(createdGoal);
-        }
+        createdGoals.push(createdGoal);
       }
 
-      // 4. Add the complete skill with goals to state
+      // 3. Add the complete skill with goals to state
       const fullSkill: Skill = {
         id: createdSkill.id,
         skillName: createdSkill.skillName,

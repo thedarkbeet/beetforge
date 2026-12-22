@@ -103,12 +103,12 @@ Keep the form open and preserve inputs on failure. Close it only after confirmat
 - Use the existing Tailwind, Radix and [UI primitives](../src/components/ui/). Preserve keyboard access, visible focus, mobile panels, loading and empty states. Show rank letters alongside colors. Keep RPG styling and level feedback legible.
 - Follow strict TypeScript and the repository ESLint configuration. [TypeScript aliases](../tsconfig.json) resolve `@/` from the repository root. Existing imports use `@/src/...`. Check [component generator settings](../components.json) before generating UI because its aliases omit `src`.
 - Keep REST and the current Next.js deployment. Revisit NestJS if a separately deployed backend becomes necessary. Consider Zod when shared input validation starts to drift. The current flows require no additional service, cache or global store.
-- Consult [Development](DEVELOPMENT.md) before installing dependencies. The reviewed checkout mixes Prisma CLI 8 RC with Prisma 7 packages. Resolve that separately. The root [Prisma config](../prisma.config.ts) and [nested config](../prisma/prisma.config.ts) select database URLs differently. Verify the target before any database work.
+- Consult [Development](DEVELOPMENT.md) before installing dependencies. Prisma CLI and client are pinned to the same 7.x version. The root [Prisma config](../prisma.config.ts) prefers `DIRECT_URL` over `DATABASE_URL`, while the application uses `DATABASE_URL`. Verify the target before any database work.
 
 ## Safe implementation order
 
 1. Resolve the toolchain mismatch separately. Establish a clean baseline with a disposable database.
-2. Agree on open data policies and document the schema and API changes. Add pure progression tests. The current [Vitest configuration](../vitest.config.ts) includes only API tests, so register a unit suite that can run without a Next.js server or database.
+2. Agree on open data policies and document the schema and API changes. Add pure progression tests. The [Vitest configuration](../vitest.config.ts) has a `unit` project that runs without a Next.js server or database.
 3. Implement explicit completion and archived credit with transaction tests. Switch the dashboard callers and update the API reference together. Verify retries, two simultaneous completions, rollback and cross-account isolation.
 4. Move initial creation into one operation. Test a failed child write and a lost response. Replace character placeholders with the agreed summary and verify it after reload.
 

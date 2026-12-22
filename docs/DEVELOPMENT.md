@@ -60,25 +60,25 @@ Review local and staged work before switching branches or pulling. If the curren
 
 ### Recover the Prisma 7 baseline
 
-Snapshot reviewed on 2026-12-21. These versions distinguish the committed baseline from an uncommitted upgrade on one workstation.
+The application uses Prisma 7: the `prisma-client` generator, the generated client in `src/generated/prisma` and `prisma generate` in postinstall and CI. The manifest pins all three Prisma packages to the same exact version:
 
-| Package            | Lockfile at dev commit c161eaa | Installed in the reviewed working copy |
-| ------------------ | ------------------------------ | -------------------------------------- |
-| prisma             | 7.3.0                          | 8.0.0-rc.45                            |
-| @prisma/client     | 7.3.0                          | 7.10.1                                 |
-| @prisma/adapter-pg | 7.3.0                          | 7.3.0                                  |
+| Package            | Version |
+| ------------------ | ------- |
+| prisma             | 7.9.0   |
+| @prisma/client     | 7.9.0   |
+| @prisma/adapter-pg | 7.9.0   |
 
-The existing postinstall script runs `prisma generate`. The CLI 8 RC rejects it with `CLI.V7_COMMAND`. The generator, application imports and CI still expect Prisma 7. Changing only the command to `contract emit` would leave the rest of the application incompatible.
+Keep the CLI and client on the same version. 7.9.0 is the newest 7.x release with npm provenance for all three packages. The `prisma` CLI 7.10.0 and 7.10.1 were published without provenance, so the `trustPolicy: no-downgrade` setting in [pnpm-workspace.yaml](../pnpm-workspace.yaml) rejects them with `ERR_PNPM_TRUST_DOWNGRADE`. Do not add a trust exclusion without reviewing the release.
 
-If the checkout already has a matching Prisma 7 manifest and lockfile, skip this recovery. To try the known baseline without overwriting local dependencies, uncommitted documentation or environment files, create a separate worktree in an unused sibling directory. Check the commit exists first.
+Prisma 8 removes client generation. Its CLI rejects `prisma generate` with `CLI.V7_COMMAND` and points to `prisma contract emit`. Changing only the command would leave the application, seed, tests and CI incompatible. A Prisma 8 port is separate work.
+
+If Prisma reports `CLI.V7_COMMAND`, a Prisma 8 CLI is installed. Check the manifest and installed versions, restore the pinned versions above and reinstall:
 
 ```sh
-git show --no-patch --oneline c161eaa
-git worktree add --detach ../beetforge-prisma7 c161eaa
-cd ../beetforge-prisma7
+pnpm list prisma @prisma/client @prisma/adapter-pg --depth 0
+pnpm install
+pnpm exec prisma --version
 ```
-
-This is a historical checkout for diagnosis. Your original branch and files stay in place. The new folder needs its own dependencies and local environment. It does not contain uncommitted docs. Use a distinct Compose project name and unused port if another checkout already has a database. For continued development in this worktree, create a branch with `git switch -c fix/prisma-compatibility` before editing. Review differences against current dev before integrating anything. Do not reset the original branch to the historical commit.
 
 ### Configure local PostgreSQL before installation
 
@@ -101,11 +101,10 @@ For an existing local database keep its original project name, port and credenti
 
 ### Verify the destination
 
-| Consumer                                                                                                       | Connection selection                            |
-| -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| [Next.js runtime](../src/lib/prisma.ts), [seed](../prisma/seed.ts), [test cleanup](../tests/helpers/prisma.ts) | DATABASE_URL                                    |
-| [Root Prisma CLI config](../prisma.config.ts)                                                                  | DIRECT_URL when present, otherwise DATABASE_URL |
-| [Nested Prisma config](../prisma/prisma.config.ts)                                                             | DATABASE_URL                                    |
+| Consumer                                                                                                       | Connection selection                                  |
+| -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| [Next.js runtime](../src/lib/prisma.ts), [seed](../prisma/seed.ts), [test cleanup](../tests/helpers/prisma.ts) | DATABASE_URL (tests require a guarded `_test` target) |
+| [Root Prisma CLI config](../prisma.config.ts)                                                                  | DIRECT_URL when present, otherwise DATABASE_URL       |
 
 For the local example leave `DIRECT_URL` unset, including in the shell. An empty string is still defined. Check for inherited variables and other environment files. Next.js can load overrides that the root Prisma config does not load. Restart the dev server after changing environments.
 
@@ -155,18 +154,18 @@ Expect the schema to be up to date before starting Next.js. Register a new local
 
 ## Development loop
 
-| Task                                                | Command or action                                                                                                                                                                  |
-| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Start a focused branch from an updated dev checkout | `git switch -c feature/skill-editing`                                                                                                                                              |
-| Review work                                         | `git status -sb`, `git diff`, `git diff --cached`. Inspect untracked files separately.                                                                                             |
-| Check code                                          | `pnpm lint` and `pnpm exec tsc --noEmit`. The root TypeScript config excludes test files.                                                                                          |
-| Apply automatic lint edits                          | `pnpm lint:fix` then inspect the diff.                                                                                                                                             |
-| Regenerate after a schema or dependency change      | `pnpm exec prisma generate`                                                                                                                                                        |
-| Create a migration after editing the schema         | `pnpm exec prisma migrate dev --name add_goal_archive` on a verified local development database. Decline unexpected reset prompts. Review generated SQL and regenerate the client. |
-| Inspect data                                        | `pnpm exec prisma studio` after checking the CLI destination. Studio can edit records.                                                                                             |
-| Test the API                                        | Stop the dev server. Follow [Testing](TESTING.md) in a separate shell with a disposable test database. The API runner starts its own server and deletes fixture users.             |
-| Check the production build locally                  | Stop the dev server. Run `pnpm build`, then `pnpm start` only if the build succeeds. Use local database settings.                                                                  |
-| Inspect PostgreSQL                                  | `docker compose logs --tail 50 postgres`. Redact sensitive values before sharing logs.                                                                                             |
+| Task                                                | Command or action                                                                                                                                                                                               |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Start a focused branch from an updated dev checkout | `git switch -c feature/skill-editing`                                                                                                                                                                           |
+| Review work                                         | `git status -sb`, `git diff`, `git diff --cached`. Inspect untracked files separately.                                                                                                                          |
+| Check code                                          | `pnpm lint` and `pnpm typecheck` (application and tests).                                                                                                                                                       |
+| Apply automatic lint edits                          | `pnpm lint:fix` then inspect the diff.                                                                                                                                                                          |
+| Regenerate after a schema or dependency change      | `pnpm exec prisma generate`                                                                                                                                                                                     |
+| Create a migration after editing the schema         | `pnpm exec prisma migrate dev --name add_goal_archive` on a verified local development database. Decline unexpected reset prompts. Review generated SQL and regenerate the client.                              |
+| Inspect data                                        | `pnpm exec prisma studio` after checking the CLI destination. Studio can edit records.                                                                                                                          |
+| Test the API                                        | Stop the dev server. Run `pnpm test:db:up` and `pnpm test:db:migrate`, then `pnpm test`. See [Testing](TESTING.md). The API runner refuses non-test databases, starts its own server and deletes fixture users. |
+| Check the production build locally                  | Stop the dev server. Run `pnpm build`, then `pnpm start` only if the build succeeds. Use local database settings.                                                                                               |
+| Inspect PostgreSQL                                  | `docker compose logs --tail 50 postgres`. Redact sensitive values before sharing logs.                                                                                                                          |
 
 Use focused commits such as `docs: clarify local setup`. Review the [pre-commit hook](../.husky/pre-commit) and staged changes. Keep intentional lockfile updates with their matching manifest changes. Never commit credentials, generated Prisma output or unrelated edits.
 

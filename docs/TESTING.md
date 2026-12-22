@@ -9,7 +9,7 @@ Write the smallest test that would catch the behavior breaking. For a bug, repro
 | Change                     | First check                                                 | Before merging                                                                                        |
 | -------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | Documentation only         | Check referenced files, examples and links                  | Review the diff. No database required.                                                                |
-| XP, rank or level rule     | Table-driven unit cases once the unit suite exists          | One API test proving the saved state agrees with the rule                                             |
+| XP, rank or level rule     | Table-driven cases in `tests/unit` (`pnpm test:unit`)       | One API test proving the saved state agrees with the rule                                             |
 | Route or permission        | Corresponding API file with owner and unauthenticated cases | Full API suite, including a second account for ownership-sensitive operations                         |
 | Prisma schema or migration | Apply migration history to an empty disposable database     | Rehearse the upgrade on synthetic old records. Compare ownership, counts and credit before and after. |
 | Dashboard or form          | Exercise the changed path and a failed save                 | Check persistence after reload and keyboard/mobile behavior. Automate only stable critical journeys.  |
@@ -22,51 +22,43 @@ Source inventory on 2026-12-21, local `dev` at `c161eaa`. Counts are declaration
 | ------------------------------------------- | -----: | ------------------------------------------------------------------------------ |
 | [Authentication](../tests/api/auth.test.ts) |     12 | Registration validation, duplicate email, login, identity, logout cookie       |
 | [Skills](../tests/api/skills.test.ts)       |      9 | Empty list, authentication, rank validation, API default B, nested goals       |
-| [Goals](../tests/api/goals.test.ts)         |     13 | Missing and foreign resources, goal creation, completion toggles and retrieval |
-| **Total**                                   | **34** | Three HTTP integration files                                                   |
+| [Goals](../tests/api/goals.test.ts)         |     14 | Missing and foreign resources, goal creation (always open), toggles, retrieval |
+| [DB guard](../tests/unit/db-guard.test.ts)  |     10 | Missing, mismatched, non-test and remote targets; no credentials in errors     |
+| **Total**                                   | **45** | Three HTTP integration files and one unit file                                 |
 
-[Vitest](../vitest.config.ts) currently selects only `tests/api/**/*.test.ts` in the `api` project. [Global setup](../tests/vitest.global-setup.ts) starts a [Next.js development server](../tests/helpers/next-server.ts) on an available port, provides its base URL and stops it during teardown. The [HTTP helper](../tests/helpers/http.ts) sends JSON and optional cookies. The server handles HTTP requests against PostgreSQL. A separate [Prisma helper](../tests/helpers/prisma.ts) deletes test users by email, cascading to related records.
+[Vitest](../vitest.config.ts) defines two projects. `unit` runs `tests/unit/**/*.test.ts` without a database or server. `api` runs `tests/api/**/*.test.ts` sequentially, one file at a time. Its [global setup](../tests/vitest.global-setup.ts) runs the [database guard](../tests/helpers/db-guard.ts), then starts a [Next.js development server](../tests/helpers/next-server.ts) on an available port with the current Node binary and waits for a JSON 401 from `GET /api/auth/me`. The [HTTP helper](../tests/helpers/http.ts) sends JSON and optional cookies. [Fixtures](../tests/helpers/fixtures.ts) register synthetic users and create skills and goals per case, so any single case can run on its own. The [Prisma helper](../tests/helpers/prisma.ts) runs the guard on import and deletes only the users a file created.
 
 ### Protect the database before any API run
 
-1. Resolve the Prisma CLI/client mismatch described in [Development](DEVELOPMENT.md) before relying on installation, generation or migrations. Stop any Next.js dev server for this checkout.
-2. Provision a fresh local PostgreSQL test instance with a dedicated role and database. Do not reuse the development database or a hosted account with personal data. No seed is needed.
-3. Set both `DATABASE_URL` and `DIRECT_URL` in a fresh parent shell **before** Vitest, Next.js or Prisma starts. The root Prisma config prefers the direct URL. The server inherits the environment but sets `NODE_ENV=development`. The [suite setup](../tests/vitest.setup.ts) imports dotenv. A test filename or `NODE_ENV=test` alone does not isolate the database.
-4. Verify the effective host, port, database and role for both connections against the disposable instance. Never print connection strings. Stop if unsure. A random HTTP port does not isolate database writes.
-5. Apply committed migrations to that instance. Use unique synthetic users per test and clean up only records created by that test. Discard the shell afterwards so its overrides do not affect normal development.
+The API suite fails closed. Before server start and before any cleanup it requires `DATABASE_URL` and `DIRECT_URL` to target the same database, whose name ends with `_test`, on a local host (`localhost`, `127.0.0.1`, `::1`). Remote hosts are allowed only when `CI=true`. Errors name the host, port and database, never credentials. Without a test target the run stops before Next.js starts.
 
-Example for **PowerShell** using a pre-provisioned, disposable local instance mapped to port 55432. These example credentials must match that instance. This block does not create a database or run tests.
+1. Stop any `next dev` for this checkout. A second dev server cannot acquire `.next/dev/lock`, and the test server exits.
+2. Start the disposable database. The Compose `postgres-test` service uses the `test` profile, binds `127.0.0.1:55432` (override with `POSTGRES_TEST_PORT`) and keeps data in tmpfs, so it is empty after every restart. The development `postgres` service is not affected.
+3. Copy `.env.test.example` to `.env.test`. [Vitest config](../vitest.config.ts) and the migration script load it. Variables already set in the shell take precedence. The development `.env` is never used for tests, because it fails the guard.
+4. Apply committed migrations. The [migration script](../tests/scripts/migrate-test-db.ts) runs the same guard first.
 
-```powershell
-$env:DATABASE_URL = 'postgresql://test:test@127.0.0.1:55432/beetforge_test'
-$env:DIRECT_URL = $env:DATABASE_URL
-$env:NODE_ENV = 'test'
+```sh
+pnpm test:db:up
+cp .env.test.example .env.test
+pnpm test:db:migrate
+pnpm test
 ```
 
-Only after confirming the destination and a compatible Prisma 7 installation, run from the repository root.
+Use unique synthetic users per test and clean up only records created by that test. Stop the container with `pnpm test:db:down` when done.
 
-```powershell
-pnpm exec prisma generate
-pnpm exec prisma migrate deploy
-```
+| Command                                 | Scope                                                                |
+| --------------------------------------- | -------------------------------------------------------------------- |
+| `pnpm test`                             | Both projects                                                        |
+| `pnpm test:unit`                        | Unit project. No database or server.                                 |
+| `pnpm test:api`                         | API project against the guarded test database                        |
+| `pnpm test:api tests/api/goals.test.ts` | Run the complete goal file while changing goal behavior              |
+| `pnpm test:watch`                       | Watch the API project. Every rerun can write and delete records.     |
+| `pnpm typecheck`                        | Application type check plus [test type check](../tsconfig.test.json) |
 
-Stop on any failure. Pick one of the following commands from [package.json](../package.json).
+## Remaining harness improvements
 
-| Command                                 | Scope                                                            |
-| --------------------------------------- | ---------------------------------------------------------------- |
-| `pnpm test`                             | Run everything currently discovered, which is the API suite only |
-| `pnpm test:api`                         | Select the named API project                                     |
-| `pnpm test:api tests/api/goals.test.ts` | Run the complete goal file while changing goal behavior          |
-| `pnpm test:watch`                       | Watch the API project. Every rerun can write and delete records. |
-
-**Proposed safeguard.** Before migrations, server startup and cleanup, require an explicit test target and verify both URLs against an allowed local or CI destination. Fail closed if either is missing or mismatched. Use credentials that cannot modify other databases. This guard is not part of the current helper.
-
-## First improvements to the test harness
-
-1. **Remove test ordering dependencies.** Successful login cases currently reuse an account created by a registration test. Several goal cases rely on `testGoalId` assigned by a previous creation case. Create the required account, session, skill and goal in the case or its own fixture. Keep a sequence in one test when the sequence is the behavior being tested. Run each changed case alone and then as part of the suite.
-2. **Make readiness meaningful.** The server helper currently accepts any HTTP status, even 500. Expect 401 with the documented anonymous response from `GET /api/auth/me`. Check database connectivity separately. Keep startup failures visible and redact server logs.
-3. **Check the response body.** The HTTP helper substitutes an empty object when JSON parsing fails. Assert status, expected content type and required fields. For malformed JSON and wrong-media-type cases, use a raw request helper because the current wrapper serializes bodies.
-4. **Keep unit tests independent.** Add a separate Vitest project for `tests/unit/**/*.test.ts` without API global setup, Prisma or Next.js startup. Keep the API setup scoped to its project. A proposed `test:unit` script is not available today. Verify that a pure test runs without database variables and that both projects are discovered in CI.
+1. **Check the response body.** The HTTP helper substitutes an empty object when JSON parsing fails. Assert status, expected content type and required fields. For malformed JSON and wrong-media-type cases, use a raw request helper because the current wrapper serializes bodies.
+2. **Redact server logs.** The server helper echoes Next.js output. Keep startup failures visible without printing environment values.
 
 ## Progression test plan
 
@@ -121,9 +113,9 @@ Map the [security acceptance checks](SECURITY.md) to the lowest layer that can d
 
 ## CI, coverage and definition of done
 
-**Today.** The [test workflow](../.github/workflows/test.yaml) runs on pushes and pull requests targeting `main` or `dev`. It provisions PostgreSQL 16, sets both URLs, uses Node 22, installs dependencies, generates the client, applies migrations and runs `pnpm test`. The [lint workflow](../.github/workflows/lint.yaml) runs on pull requests to `main` only. Repository configuration does not establish whether branch protection requires these jobs.
+**Today.** The [test workflow](../.github/workflows/test.yaml) runs on pushes and pull requests targeting `main` or `dev`. It provisions PostgreSQL 16, sets both URLs, uses Node 22, installs dependencies, generates the client, applies migrations to the `beetforge_test` service database and runs `pnpm test`, which covers both the unit and API projects. The [lint workflow](../.github/workflows/lint.yaml) runs on pull requests to `main` only. Repository configuration does not establish whether branch protection requires these jobs.
 
-**Proposed merge checks.** Run lint, application type checking, unit tests and isolated API tests for both target branches. Add a production build before release and a browser smoke test when available. The current [tsconfig](../tsconfig.json) excludes tests. Add a test-specific type check before claiming test code is type-checked.
+**Proposed merge checks.** Run lint, application type checking, unit tests and isolated API tests for both target branches. Add a production build before release and a browser smoke test when available. The application [tsconfig](../tsconfig.json) excludes tests; `pnpm typecheck` also checks them through [tsconfig.test.json](../tsconfig.test.json). CI does not run it yet.
 
 **Coverage.** No coverage percentage is enforced here. Start with the behaviors above. When coverage tooling is added, measure branch coverage for progression, ownership and state changes. Review missed branches in changed code before setting a numerical threshold. Exclude generated Prisma code from application coverage.
 

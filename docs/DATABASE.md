@@ -150,7 +150,7 @@ Retain unique email and token hash indexes and session indexes on user and expir
 
 ## Database safety
 
-The application uses `DATABASE_URL`. The [root CLI config](../prisma.config.ts) prefers `DIRECT_URL` when set. The [nested config](../prisma/prisma.config.ts) uses `DATABASE_URL`. Verify the selected config, host and database name for both connections without displaying credentials. Never assume a local checkout targets a local database.
+The application uses `DATABASE_URL`. The [root CLI config](../prisma.config.ts) prefers `DIRECT_URL` when set. It is the only Prisma config. Verify the selected config, host and database name for both connections without displaying credentials. Never assume a local checkout targets a local database.
 
 - Keep development, [integration tests](TESTING.md) and production isolated. Test cleanup deletes users and related rows.
 - The seed script replaces the seed user's password and deletes their existing goals and skills. Use only disposable data.

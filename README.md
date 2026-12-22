@@ -26,7 +26,7 @@ For example, a **Networking** skill might contain two goals: “Match a DNS resp
 
 For a fresh local checkout, use Git, Node.js 22.12 or later in the 22.x line, pnpm 10.28.1 and Docker Compose v2. Start Docker Desktop or your local Docker engine.
 
-Already have a checkout? See [daily startup](docs/DEVELOPMENT.md#daily-startup). If Prisma reports `CLI.V7_COMMAND`, follow the [Prisma 7 recovery guide](docs/DEVELOPMENT.md#recover-the-prisma-7-baseline) before installing. This application still uses `prisma generate`.
+Already have a checkout? See [daily startup](docs/DEVELOPMENT.md#daily-startup). If Prisma reports `CLI.V7_COMMAND`, a Prisma 8 CLI is installed; follow the [Prisma 7 recovery guide](docs/DEVELOPMENT.md#recover-the-prisma-7-baseline). This application still uses `prisma generate`.
 
 ### 1. Clone the development branch
 
@@ -91,14 +91,17 @@ flowchart TD
 
 ## Checks
 
-| Command                  | Purpose                                             |
-| ------------------------ | --------------------------------------------------- |
-| `pnpm lint`              | Check code conventions                              |
-| `pnpm exec tsc --noEmit` | Type-check the application                          |
-| `pnpm build`             | Build for production                                |
-| `pnpm test:api`          | Run the API suite against an isolated test database |
+| Command                | Purpose                                             |
+| ---------------------- | --------------------------------------------------- |
+| `pnpm lint`            | Check code conventions                              |
+| `pnpm typecheck`       | Type-check the application and tests                |
+| `pnpm build`           | Build for production                                |
+| `pnpm test:unit`       | Run unit tests (no database)                        |
+| `pnpm test:db:up`      | Start the disposable test database on port 55432    |
+| `pnpm test:db:migrate` | Apply migrations to the test database               |
+| `pnpm test:api`        | Run the API suite against an isolated test database |
 
-**Before running tests**, stop the dev server and follow [test database setup](docs/TESTING.md#protect-the-database-before-any-api-run). The suite starts its own Next.js server and deletes fixture users with cascading records. Use a separate, disposable database.
+**Before running tests**, stop the dev server and follow [test database setup](docs/TESTING.md#protect-the-database-before-any-api-run). The suite refuses any database whose name does not end with `_test`, starts its own Next.js server and deletes fixture users with cascading records.
 
 ## Documentation
 

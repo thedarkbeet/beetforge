@@ -10,7 +10,7 @@ These are target rules. On 2026-12-21 the local `dev` handler only toggles `isCo
 
 ## Rank and pace
 
-The exact XP amounts below are suggested defaults for review. The table assumes a constant rank. XP amounts vary when rank changes. Each promotion still requires four credits.
+The XP amounts below were confirmed on 2026-12-21 (BF-04). The table assumes a constant rank. XP amounts vary when rank changes. Each promotion still requires four credits.
 
 | Skill rank | XP per goal | XP per level | Total XP entering level 5 | Total XP entering level 10 |
 | ---------- | ----------: | -----------: | ------------------------: | -------------------------: |
@@ -53,20 +53,28 @@ Use **Archive** in the UI. Explain that completed work keeps its XP. If a comple
 
 At rank B, four completed goals give level 2 at 0/200. Archiving one leaves three visible completed goals and one archived completion. Progress stays at level 2. Reopening a different, active completion leaves three credits and drops the skill to level 1 at 150/200. Completing it again restores level 2 at 0/200.
 
-## Proposed defaults requiring review before implementation
+## Reward and display policy (BF-04, decided 2026-12-21)
 
-- **Repeat completion.** Freeze the first reward even across reopening. Restore the same amount when the same goal is completed again. See the [mixed-rank example](DATABASE.md).
-- **Dashboard.** Include archived completions in the completed total and show an archived subtotal. This explains why the active list may be shorter.
-- **Checked on creation.** Count an initially completed goal once. The existing UI creates the goal and then sends a second request to change completion.
-- **Existing data.** Preview a recalculation from completed goals before rollout. Compare differences per skill. Demo seed values are independent of recorded goals. Do not silently overwrite existing progress or combine it with backfilled credit.
+- **XP rates.** C = 25, B = 50, A = 75, S = 100 per credited goal. Four credits per level at every rank.
+- **Repeat completion.** The first completion freezes the reward (`rewardRank`, `rewardXp`) on the goal. Reopening deactivates it without erasing it. Completing the same goal again restores the same amount, even if the skill rank changed. See the [mixed-rank example](DATABASE.md).
+- **Checked on creation.** Not supported. New goals always start open. The add-skill form has no completion checkbox and the API rejects `isCompleted` in a new goal. Completion is always a separate, explicit action.
+- **Dashboard.** The completed total includes archived completions, with a separate archived subtotal. This explains why the active list may be shorter.
+
+### Worked example
+
+A B-rank skill has three credited goals: level 1, 3/4, 150 XP. Completing a fourth goal freezes B = 50 on it: level 2, 0/4, 200 XP. The user changes the rank to S and reopens that goal: level 1, 3/4, 150 XP. Completing it again restores its frozen 50, not 100: level 2, 0/4, 200 XP. A new fifth goal earns S = 100: level 2, 1/4, 300 XP. Archiving the fourth goal hides it, while the summary still shows five completed goals, one of them archived, and 300 XP.
+
+## Open rollout question
+
+- **Existing data.** Preview a recalculation from completed goals before rollout. Compare differences per skill. Demo seed values are independent of recorded goals. Do not silently overwrite existing progress or combine it with backfilled credit. Resolved in BF-05.
 
 ## Implementation contract for a future change
 
-1. Send an explicit target state, e.g. `{"isCompleted":true}`. Update the dashboard, the initial checked-goal flow and the existing toggle tests together. Reject missing or invalid states after the switch.
+1. Send an explicit target state, e.g. `{"isCompleted":true}`. Update the dashboard, remove the initial checked-goal flow and update the existing toggle tests together. Reject missing or invalid states after the switch.
 2. Authenticate the user and check ownership of both the goal and its skill. The server determines credit. Never trust client-supplied XP, ownership or level fields.
 3. Serialize changes to the same skill or use equivalent transactional concurrency control. Recheck the goal state inside the transaction. Persist the state and any stored progress together. A failure must leave both unchanged.
 4. Return the saved goal and skill progress. Render the server values and show reward feedback only for a committed change. A retry of the same desired state is a no-op. Guard against stale requests overwriting a more recent user decision.
-5. Where goal creation and completion remain separate requests, retry a failed completion using the saved goal ID. Repeating a create request can produce two goal IDs. Use a stable creation key for retries if creation is retried automatically.
+5. Goal creation and completion are always separate requests. Retry a failed completion using the saved goal ID. Repeating a create request can produce two goal IDs. Use a stable creation key for retries if creation is retried automatically.
 
 ## Verification before release
 
