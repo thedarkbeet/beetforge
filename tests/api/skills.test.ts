@@ -177,7 +177,8 @@ describe("/api/skills", () => {
       ["a non-object goal", ["just a string"], "goals[0]"],
       ["goals that are not an array", { goalName: "ok" }, "goals"],
     ])("rejects %s, identifies the field and stores nothing", async (_case, goals, field) => {
-      const skillName = `Invalid draft ${field}`;
+      // Unique and within the 20-character skill name limit (BF-16).
+      const skillName = `Draft ${Math.random().toString(36).slice(2, 10)}`;
       const res = await apiFetch("/api/skills", {
         method: "POST",
         body: { skillName, goals },
@@ -232,7 +233,7 @@ describe("/api/skills", () => {
 
     it("rolls back the skill and earlier goals when a goal write fails", async () => {
       const marker = `fail_${Date.now()}`;
-      const skillName = `Rollback ${marker}`;
+      const skillName = `Rollback ${marker.slice(-8)}`;
 
       // Force a database failure on the third goal insert only.
       await testPrisma.$executeRawUnsafe(`

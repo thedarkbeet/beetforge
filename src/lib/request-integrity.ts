@@ -1,5 +1,7 @@
 import type { ApiErrorCode } from "@/src/lib/api-errors";
 
+import { REQUEST_BODY_MAX_BYTES } from "../entities/skill/limits";
+
 /** Methods that never change state; every other method is a write. */
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
@@ -10,6 +12,8 @@ export type IntegrityRequest = {
   targetOrigin: string;
   /** Extra trusted origins configured for the environment (`TRUSTED_ORIGINS`). */
   trustedOrigins?: readonly string[];
+  /** Largest accepted `Content-Length` (BF-16). */
+  maxBodyBytes?: number;
 };
 
 export type IntegrityFailure = { code: ApiErrorCode; error: string };
@@ -59,9 +63,10 @@ function isJson(contentType: string | null): boolean {
 
 /**
  * Request integrity for writes (BF-14, SEC-03). Rejects a write whose `Origin`
- * is missing or untrusted (403), and a write carrying a body that is not
- * declared as JSON (415). Safe methods always pass. Returns null when the
- * request may proceed to its handler.
+ * is missing or untrusted (403), a write carrying a body that is not declared
+ * as JSON (415), and a declared body larger than the limit (413, BF-16).
+ * Safe methods always pass. Returns null when the request may proceed to its
+ * handler.
  */
 export function checkRequestIntegrity(req: IntegrityRequest): IntegrityFailure | null {
   if (SAFE_METHODS.has(req.method.toUpperCase()))
@@ -74,6 +79,10 @@ export function checkRequestIntegrity(req: IntegrityRequest): IntegrityFailure |
 
   if (hasBody(req.headers) && !isJson(req.headers.get("content-type")))
     return { code: "UNSUPPORTED_MEDIA_TYPE", error: "Send the request body as application/json" };
+
+  const maxBodyBytes = req.maxBodyBytes ?? REQUEST_BODY_MAX_BYTES;
+  if (Number(req.headers.get("content-length") ?? 0) > maxBodyBytes)
+    return { code: "PAYLOAD_TOO_LARGE", error: `Request body must be at most ${maxBodyBytes} bytes` };
 
   return null;
 }

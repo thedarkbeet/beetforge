@@ -1,6 +1,7 @@
 import type { Rank } from "@/src/entities/rank/types";
 import type { Parsed } from "@/src/server/goals/new-goal";
 
+import { DESCRIPTION_MAX, SKILL_NAME_MAX, tooLong } from "@/src/entities/skill/limits";
 import { prisma } from "@/src/lib/prisma";
 import { findSkillView } from "@/src/server/skills/skill-view";
 
@@ -50,12 +51,16 @@ export function parseSkillEdit(body: unknown): Parsed<SkillEdit> {
     const skillName = typeof input.skillName === "string" ? input.skillName.trim() : "";
     if (!skillName)
       return { ok: false, field: "skillName", error: "Skill name is required" };
+    if (skillName.length > SKILL_NAME_MAX)
+      return { ok: false, field: "skillName", error: tooLong("Skill name", SKILL_NAME_MAX) };
     edit.skillName = skillName;
   }
   if ("description" in input) {
     if (input.description !== null && typeof input.description !== "string")
       return { ok: false, field: "description", error: "Description must be a string or null" };
     edit.description = input.description?.trim() || null;
+    if (edit.description && edit.description.length > DESCRIPTION_MAX)
+      return { ok: false, field: "description", error: tooLong("Description", DESCRIPTION_MAX) };
   }
   if ("rank" in input) {
     const rank = typeof input.rank === "string" ? input.rank.toUpperCase() as Rank : null;

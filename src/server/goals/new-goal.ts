@@ -1,3 +1,5 @@
+import { GOAL_NAME_MAX, tooLong } from "@/src/entities/skill/limits";
+
 /** A validation failure that names the offending input, e.g. `goals[1].goalName`. */
 export type InputError = { field: string; error: string };
 
@@ -27,6 +29,8 @@ export function parseNewGoal(value: unknown, prefix = ""): Parsed<NewGoalInput> 
   const goalName = typeof raw === "string" ? raw.trim() : "";
   if (!goalName)
     return { ok: false, field: at("goalName"), error: "Goal name is required" };
+  if (goalName.length > GOAL_NAME_MAX)
+    return { ok: false, field: at("goalName"), error: tooLong("Goal name", GOAL_NAME_MAX) };
 
   return { ok: true, value: { goalName } };
 }

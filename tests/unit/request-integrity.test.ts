@@ -47,6 +47,15 @@ describe("request integrity (BF-14)", () => {
     expect(check("POST", { "origin": "https://evil.example", "content-type": "text/plain", "content-length": "5" })).toBe("FORBIDDEN_ORIGIN");
   });
 
+  it("rejects a declared body over the size limit, after the media type check (BF-16)", () => {
+    const json = { "origin": target, "content-type": "application/json" };
+    const at = (length: number) => checkRequestIntegrity({ method: "POST", headers: new Headers({ ...json, "content-length": String(length) }), targetOrigin: target, maxBodyBytes: 100 })?.code ?? null;
+    expect(at(100)).toBeNull();
+    expect(at(101)).toBe("PAYLOAD_TOO_LARGE");
+    expect(check("POST", { "origin": target, "content-type": "text/plain", "content-length": "999999" })).toBe("UNSUPPORTED_MEDIA_TYPE");
+    expect(check("POST", { ...json, "content-length": String(16 * 1024 + 1) })).toBe("PAYLOAD_TOO_LARGE");
+  });
+
   it("drops invalid trusted origin entries", () => {
     expect(parseTrustedOrigins(undefined)).toEqual([]);
     expect(parseTrustedOrigins("not a url, ,https://ok.example/path")).toEqual(["https://ok.example"]);
