@@ -176,6 +176,7 @@ Vercel runs the `vercel-build` script ([vercel-build.ts](../prisma/scripts/verce
 
 - Set `DIRECT_URL` for the Production environment only. With Supabase use the Session pooler string on port 5432. The direct host is IPv6-only and the transaction pooler on port 6543 cannot run migrations. The script fails the build when `DIRECT_URL` is missing instead of falling back to `DATABASE_URL`.
 - Do not expose production database variables to Preview deployments.
+- Writes are accepted only from the request's own origin ([request integrity](API.md#request-integrity)). Set the optional `TRUSTED_ORIGINS` (comma-separated origins) only if another origin must write to the API; no environment needs it today.
 - A failed migration fails the deployment, and the previous deployment keeps serving. Fix the migration state with `pnpm exec prisma migrate status` from a temporary shell before redeploying.
 - To migrate by hand, set both URLs in a temporary shell rather than editing `.env`, then run `pnpm exec prisma migrate status` and `pnpm exec prisma migrate deploy`. Never run the seed against production.
 

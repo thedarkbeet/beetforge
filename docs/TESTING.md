@@ -16,7 +16,7 @@ Write the smallest test that would catch the behavior breaking. For a bug, repro
 
 ## Current baseline
 
-Source inventory on 2026-12-22 after BF-12. Counts are declarations; the latest run passed all of them.
+Source inventory on 2026-12-22 after BF-14. Counts are declarations; the latest run passed all of them.
 
 | Suite                                                        |   Cases | Examples in source                                                                                                                    |
 | ------------------------------------------------------------ | ------: | ------------------------------------------------------------------------------------------------------------------------------------- |
@@ -26,12 +26,14 @@ Source inventory on 2026-12-22 after BF-12. Counts are declarations; the latest 
 | [Edit](../tests/api/edit.test.ts)                            |      15 | Skill edits, rename, rank change affecting future awards only                                                                         |
 | [Archive](../tests/api/archive.test.ts)                      |      15 | Archive and restore, read-only rules, scopes, concurrent archive, goal creation racing an archive                                     |
 | [Isolation](../tests/api/isolation.test.ts)                  |      12 | Two accounts: reads in every scope, foreign 404 equal to missing, unchanged stores, restored data, concurrency, fields, cache headers |
+| [Request integrity](../tests/api/request-integrity.test.ts)  |      15 | Foreign, `null` and missing origins and non-JSON bodies on every write route leave data unchanged; reads and JSON with charset pass   |
 | [DB guard](../tests/unit/db-guard.test.ts)                   |      10 | Missing, mismatched, non-test and remote targets; no credentials in errors                                                            |
 | [Progression](../tests/unit/progression.test.ts)             |      52 | Credits per level at each rank, mixed ranks, worked example, boundary reversal                                                        |
 | [Character summary](../tests/unit/character-summary.test.ts) |       3 | Empty account, product example, archived credit counted once                                                                          |
 | [Session expiry](../tests/unit/session-expiry.test.ts)       |       3 | Deadline is inclusive, 30-day lifetime                                                                                                |
+| [Request integrity](../tests/unit/request-integrity.test.ts) |       7 | Safe methods, exact origin match, trusted origins, content types, forwarded headers                                                   |
 | [Reward backfill](../tests/data/reward-backfill.test.ts)     |      13 | Both migrations and rollbacks, preview, idempotent backfill, refusals, constraints                                                    |
-| **Total**                                                    | **204** | Six HTTP integration files, four unit files and one data file                                                                         |
+| **Total**                                                    | **226** | Seven HTTP integration files, five unit files and one data file                                                                       |
 
 [Vitest](../vitest.config.ts) defines three projects that run in order: `unit`, `api`, then `data`. `unit` runs `tests/unit/**/*.test.ts` without a database or server. `data` runs `tests/data/**/*.test.ts` against the guarded test database without a server. Its maintenance rehearsals act on the whole database, so it runs after `api`. Each project sets an explicit `sequence.groupOrder`: a non-parallel project left at the default 0 is moved to a final group. `api` runs `tests/api/**/*.test.ts` sequentially, one file at a time. Its [global setup](../tests/vitest.global-setup.ts) runs the [database guard](../tests/helpers/db-guard.ts), then starts a [Next.js development server](../tests/helpers/next-server.ts) on an available port with the current Node binary and waits for a JSON 401 from `GET /api/auth/me`. The [HTTP helper](../tests/helpers/http.ts) sends JSON and optional cookies. [Fixtures](../tests/helpers/fixtures.ts) register synthetic users and create skills and goals per case, so any single case can run on its own. The [Prisma helper](../tests/helpers/prisma.ts) runs the guard on import and deletes only the users a file created.
 
@@ -65,7 +67,7 @@ Use unique synthetic users per test and clean up only records created by that te
 
 ## Remaining harness improvements
 
-1. **Check the response body.** The HTTP helper substitutes an empty object when JSON parsing fails. Assert status, expected content type and required fields. Send malformed JSON with the helper's `rawBody` option (BF-12); wrong-media-type cases still need it once request protection ships.
+1. **Check the response body.** The HTTP helper substitutes an empty object when JSON parsing fails. Assert status, expected content type and required fields. Send malformed JSON with the helper's `rawBody` option (BF-12). The helper sends the test server's `Origin` on every write and `Content-Type: application/json` with a body; override them with `origin` and `contentType`, where null omits the header (BF-14).
 2. **Redact server logs.** The server helper echoes Next.js output. Keep startup failures visible without printing environment values.
 
 ## Progression test plan
@@ -108,16 +110,16 @@ Playwright is a future option. Start with these manual journeys and automate the
 
 Map the [security acceptance checks](SECURITY.md) to the lowest layer that can demonstrate them. The [BF-12 record](SECURITY.md#bf-12-verification-record-2026-12-22) states which ones have local evidence. Some checks require deployed configuration or future controls.
 
-| ID     | Evidence to collect                                                                                                                        |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| SEC-01 | API rejects the previous session after logout and expiration. Browser can sign in again with a stale cookie.                               |
-| SEC-02 | Two synthetic accounts see only their own lists, archive entries and totals. Foreign and missing lookups both return 404.                  |
-| SEC-03 | Once request protection ships, intended browser writes succeed and rejected requests leave data unchanged.                                 |
-| SEC-04 | API rejects disallowed fields and invalid types. Browser renders user text literally.                                                      |
-| SEC-05 | Once throttling ships, verify the configured limit and recovery with a controlled clock and shared counters.                               |
-| SEC-06 | Use the progression, concurrency and rollback cases above.                                                                                 |
-| SEC-07 | Check response field allowlists, redacted logs and cache behavior after account switching.                                                 |
-| SEC-08 | Verify HTTPS, cookies, headers and database permissions in an authorized staging environment. Local dev cannot establish these properties. |
+| ID     | Evidence to collect                                                                                                                                    |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| SEC-01 | API rejects the previous session after logout and expiration. Browser can sign in again with a stale cookie.                                           |
+| SEC-02 | Two synthetic accounts see only their own lists, archive entries and totals. Foreign and missing lookups both return 404.                              |
+| SEC-03 | Intended browser writes succeed and rejected requests leave data unchanged ([request integrity tests](../tests/api/request-integrity.test.ts), BF-14). |
+| SEC-04 | API rejects disallowed fields and invalid types. Browser renders user text literally.                                                                  |
+| SEC-05 | Once throttling ships, verify the configured limit and recovery with a controlled clock and shared counters.                                           |
+| SEC-06 | Use the progression, concurrency and rollback cases above.                                                                                             |
+| SEC-07 | Check response field allowlists, redacted logs and cache behavior after account switching.                                                             |
+| SEC-08 | Verify HTTPS, cookies, headers and database permissions in an authorized staging environment. Local dev cannot establish these properties.             |
 
 ## CI, coverage and definition of done
 

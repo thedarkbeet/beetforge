@@ -7,6 +7,13 @@ export type FetchOptions = {
   rawBody?: string;
   cookie?: string;
   headers?: Record<string, string>;
+  /**
+   * `Origin` header. Defaults to the test server's own origin, as a browser
+   * sends on a same-origin write; null omits it (BF-14).
+   */
+  origin?: string | null;
+  /** `Content-Type` for a body. Defaults to application/json; null omits it. */
+  contentType?: string | null;
 };
 
 export type ApiResponse<T = unknown> = {
@@ -25,18 +32,20 @@ export async function apiFetch<T = unknown>(
   options: FetchOptions = {},
 ): Promise<ApiResponse<T>> {
   const baseUrl = inject("baseUrl");
-  const { method = "GET", body, rawBody, cookie, headers = {} } = options;
+  const { method = "GET", body, rawBody, cookie, headers = {}, origin = baseUrl, contentType = "application/json" } = options;
 
   const url = `${baseUrl}${path.startsWith("/") ? path : `/${path}`}`;
 
-  const reqHeaders: Record<string, string> = {
-    ...headers,
-  };
+  const reqHeaders: Record<string, string> = {};
+  if (origin !== null && method !== "GET") {
+    reqHeaders.Origin = origin;
+  }
 
   const payload = rawBody ?? (body !== undefined ? JSON.stringify(body) : undefined);
-  if (payload !== undefined) {
-    reqHeaders["Content-Type"] = "application/json";
+  if (payload !== undefined && contentType !== null) {
+    reqHeaders["Content-Type"] = contentType;
   }
+  Object.assign(reqHeaders, headers);
 
   if (cookie) {
     reqHeaders.Cookie = cookie;

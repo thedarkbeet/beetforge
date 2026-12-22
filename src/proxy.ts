@@ -2,11 +2,37 @@ import type { NextRequest } from "next/server";
 
 import { NextResponse } from "next/server";
 
+import { apiError } from "@/src/lib/api-errors";
+import { checkRequestIntegrity, parseTrustedOrigins, targetOriginOf } from "@/src/lib/request-integrity";
+
 const PUBLIC_ROUTES = ["/login", "/register", "/"];
 const APP_PREFIX = "/app";
+const API_PREFIX = "/api/";
+
+// Optional, so prisma/config's `env()`, which throws when a variable is unset, does not fit.
+// eslint-disable-next-line node/no-process-env
+const trustedOrigins = parseTrustedOrigins(process.env.TRUSTED_ORIGINS);
+
+/** Rejects cross-origin writes and non-JSON bodies before any handler runs (BF-14). */
+function guardApi(req: NextRequest) {
+  const failure = checkRequestIntegrity({
+    method: req.method,
+    headers: req.headers,
+    targetOrigin: targetOriginOf(req.headers, req.nextUrl),
+    trustedOrigins,
+  });
+  if (!failure)
+    return NextResponse.next();
+  const res = apiError(failure.code, failure.error);
+  res.headers.set("Cache-Control", "private, no-store");
+  return res;
+}
 
 export function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
+  if (pathname.startsWith(API_PREFIX))
+    return guardApi(req);
+
   const session = req.cookies.get("session")?.value;
 
   const isAppRoute = pathname === APP_PREFIX || pathname.startsWith(`${APP_PREFIX}/`);
@@ -38,5 +64,5 @@ export function proxy(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/app/:path*", "/login", "/register", "/"],
+  matcher: ["/api/:path*", "/app/:path*", "/login", "/register", "/"],
 };

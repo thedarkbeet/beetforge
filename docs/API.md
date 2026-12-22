@@ -10,7 +10,18 @@ Reviewed on 2026-12-22 against the [route handlers](../src/app/api/), [dashboard
 
 **Goal PATCH takes exactly one command** (BF-07, BF-09, BF-10): `{"isCompleted": boolean}`, `{"goalName": string}` or `{"archived": boolean}`. Anything else, including the former bodyless toggle, an empty body and several commands at once, is rejected with 400. **Skill PATCH edits name, description and rank** (BF-09) **or archives and restores the skill** (BF-10). **The skill list takes `scope`** (BF-10).
 
-Every `/api/*` response carries `Cache-Control: private, no-store`, so personal data and session responses stay out of browser and shared caches. Use the same origin and the `/api` prefix shown below. Send JSON bodies with `Content-Type: application/json`. Replace path parameters such as `:skillId` with the saved ID. IDs are opaque strings. Timestamps in JSON are ISO 8601 strings.
+Every `/api/*` response carries `Cache-Control: private, no-store`, so personal data and session responses stay out of browser and shared caches. Use the same origin and the `/api` prefix shown below. Send JSON bodies with `Content-Type: application/json`; writes are rejected otherwise (see [request integrity](#request-integrity)). Replace path parameters such as `:skillId` with the saved ID. IDs are opaque strings. Timestamps in JSON are ISO 8601 strings.
+
+### Request integrity
+
+BF-14 (SEC-03). The [proxy](../src/proxy.ts) checks every `/api/*` request with a method other than GET, HEAD and OPTIONS before any handler runs, using [request-integrity](../src/lib/request-integrity.ts). This covers registration, login and logout. Reads are not restricted.
+
+| Check                                                                                                                                                                                                         | Rejection                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `Origin` equals the origin the request was addressed to (scheme, host and port, from `X-Forwarded-Proto`/`X-Forwarded-Host` or `Host`), or one listed in `TRUSTED_ORIGINS`. A missing or `null` origin fails. | 403 `{"error":"Request origin is not allowed","code":"FORBIDDEN_ORIGIN"}`                   |
+| A request carrying a body (nonzero `Content-Length` or `Transfer-Encoding`) declares `Content-Type: application/json`, parameters such as `charset` allowed.                                                  | 415 `{"error":"Send the request body as application/json","code":"UNSUPPORTED_MEDIA_TYPE"}` |
+
+The origin check runs first. A rejected request reaches no handler, so it stores nothing, issues no session and revokes none. Browsers send `Origin` on same-origin `fetch` writes, so the dashboard and forms need no change. Non-browser clients, including the [test helper](../tests/helpers/http.ts), must send the application's origin. `TRUSTED_ORIGINS` is an optional comma-separated list of extra origins for an environment; invalid entries are ignored. No deployment needs it today.
 
 ### Authentication
 
@@ -132,7 +143,7 @@ The PATCH can be retried safely with the same body. After an uncertain result, r
 
 ### Current errors
 
-Explicit handler errors use a string, for example `{"error":"Skill not found"}`. The goal PATCH and both create routes also return a stable `code` (and `field` for invalid input) from [api-errors](../src/lib/api-errors.ts), for example `{"error":"Goal not found","code":"NOT_FOUND"}`. Other handlers adopt codes as they change. Login and registration pages render `data.error`. Unexpected errors can return 500. The list, logout and session lookup handlers do not guarantee a JSON envelope for uncaught exceptions. Check HTTP status and content type before parsing an error response.
+Every write can also fail with 403 `FORBIDDEN_ORIGIN` or 415 `UNSUPPORTED_MEDIA_TYPE` from the [request integrity](#request-integrity) check. Explicit handler errors use a string, for example `{"error":"Skill not found"}`. The goal PATCH and both create routes also return a stable `code` (and `field` for invalid input) from [api-errors](../src/lib/api-errors.ts), for example `{"error":"Goal not found","code":"NOT_FOUND"}`. Other handlers adopt codes as they change. Login and registration pages render `data.error`. Unexpected errors can return 500. The list, logout and session lookup handlers do not guarantee a JSON envelope for uncaught exceptions. Check HTTP status and content type before parsing an error response.
 
 ## 2. Proposed MVP contract
 
@@ -256,14 +267,16 @@ Keep `error` as a human-readable string for existing forms. Add a stable `code` 
 { "error": "Goal name is required", "code": "INVALID_INPUT", "field": "goals[1].goalName" }
 ```
 
-| Status | Code              | Client action                                                                               |
-| ------ | ----------------- | ------------------------------------------------------------------------------------------- |
-| 400    | INVALID_INPUT     | Correct malformed JSON, a missing field, unsupported filter or incompatible patch commands. |
-| 401    | UNAUTHORIZED      | Reauthenticate. On login, use INVALID_CREDENTIALS for a rejected credential pair.           |
-| 404    | NOT_FOUND         | Treat missing and foreign resources identically. Refresh the visible list.                  |
-| 409    | ARCHIVED_RESOURCE | Refresh or restore the parent before editing.                                               |
-| 409    | EMAIL_IN_USE      | Handle an existing registration.                                                            |
-| 500    | INTERNAL_ERROR    | Preserve the draft, show a generic error and reconcile before retrying.                     |
+| Status | Code                   | Client action                                                                               |
+| ------ | ---------------------- | ------------------------------------------------------------------------------------------- |
+| 400    | INVALID_INPUT          | Correct malformed JSON, a missing field, unsupported filter or incompatible patch commands. |
+| 401    | UNAUTHORIZED           | Reauthenticate. On login, use INVALID_CREDENTIALS for a rejected credential pair.           |
+| 403    | FORBIDDEN_ORIGIN       | Implemented (BF-14). Send writes from the application's origin.                             |
+| 404    | NOT_FOUND              | Treat missing and foreign resources identically. Refresh the visible list.                  |
+| 409    | ARCHIVED_RESOURCE      | Refresh or restore the parent before editing.                                               |
+| 409    | EMAIL_IN_USE           | Handle an existing registration.                                                            |
+| 415    | UNSUPPORTED_MEDIA_TYPE | Implemented (BF-14). Send the body as `application/json`.                                   |
+| 500    | INTERNAL_ERROR         | Preserve the draft, show a generic error and reconcile before retrying.                     |
 
 ### Compatibility and verification
 

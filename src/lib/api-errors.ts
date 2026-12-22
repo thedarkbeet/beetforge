@@ -4,15 +4,19 @@ import { NextResponse } from "next/server";
 export type ApiErrorCode
   = | "INVALID_INPUT"
     | "UNAUTHORIZED"
+    | "FORBIDDEN_ORIGIN"
     | "NOT_FOUND"
     | "ARCHIVED_RESOURCE"
+    | "UNSUPPORTED_MEDIA_TYPE"
     | "INTERNAL_ERROR";
 
 const STATUS: Record<ApiErrorCode, number> = {
   INVALID_INPUT: 400,
   UNAUTHORIZED: 401,
+  FORBIDDEN_ORIGIN: 403,
   NOT_FOUND: 404,
   ARCHIVED_RESOURCE: 409,
+  UNSUPPORTED_MEDIA_TYPE: 415,
   INTERNAL_ERROR: 500,
 };
 
