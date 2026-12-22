@@ -10,7 +10,7 @@ Reviewed on 2026-12-22 against the [route handlers](../src/app/api/), [dashboard
 
 **Goal PATCH takes exactly one command** (BF-07, BF-09, BF-10): `{"isCompleted": boolean}`, `{"goalName": string}` or `{"archived": boolean}`. Anything else, including the former bodyless toggle, an empty body and several commands at once, is rejected with 400. **Skill PATCH edits name, description and rank** (BF-09) **or archives and restores the skill** (BF-10). **The skill list takes `scope`** (BF-10).
 
-Use the same origin and the `/api` prefix shown below. Send JSON bodies with `Content-Type: application/json`. Replace path parameters such as `:skillId` with the saved ID. IDs are opaque strings. Timestamps in JSON are ISO 8601 strings.
+Every `/api/*` response carries `Cache-Control: private, no-store`, so personal data and session responses stay out of browser and shared caches. Use the same origin and the `/api` prefix shown below. Send JSON bodies with `Content-Type: application/json`. Replace path parameters such as `:skillId` with the saved ID. IDs are opaque strings. Timestamps in JSON are ISO 8601 strings.
 
 ### Authentication
 

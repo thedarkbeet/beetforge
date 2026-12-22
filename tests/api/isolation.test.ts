@@ -225,6 +225,18 @@ describe("account isolation and integrity (BF-12)", () => {
   });
 
   describe("response fields", () => {
+    it("keeps personal and authentication responses out of every cache", async () => {
+      const responses = [
+        await apiFetch("/api/auth/me", { cookie: alice.cookie }),
+        await apiFetch("/api/auth/me"),
+        await apiFetch("/api/skills?scope=all", { cookie: alice.cookie }),
+        await patchGoal(alice.goals.g2, { goalName: "g2" }, alice.cookie),
+        await apiFetch("/api/auth/login", { method: "POST", body: { email: alice.email, password: "wrong-password" } }),
+      ];
+      for (const res of responses)
+        expect(res.headers.get("cache-control")).toBe("private, no-store");
+    });
+
     it("never returns owner IDs, password hashes or token digests", async () => {
       const responses = [
         await apiFetch("/api/auth/me", { cookie: alice.cookie }),
