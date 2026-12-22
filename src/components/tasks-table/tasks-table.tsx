@@ -3,22 +3,24 @@ import { Loader2, Pencil, Trash } from "lucide-react";
 import type { Skill } from "@/src/entities/rank/types";
 
 import { Checkbox } from "@/src/components/ui/checkbox";
-import { getRankBgColor, getRankBorderColor, getRankTaskBgColor } from "@/src/entities/rank/ui/get-rank-color";
 import { cn } from "@/src/lib/utils";
+
+import ProgressBar from "../progress-bar/progress-bar";
+import RankBadge from "../rank-badge/rank-badge";
+
+const panelClass = "flex min-w-0 flex-col gap-3.5 border-2 border-input bg-card p-3 shadow-panel sm:p-4";
 
 function TasksTable({ selectedSkill, onToggleGoal, loadingGoalIds }: { selectedSkill: Skill | null; onToggleGoal: (goalId: string) => void; loadingGoalIds: Set<string> }) {
   if (!selectedSkill) {
     return (
-      <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-2 border-b border-border pb-2">
-          <h2 className="text-base sm:text-lg font-semibold">
-            Goals
-          </h2>
+      <section aria-labelledby="goals-heading" className={panelClass}>
+        <div className="border-b-2 border-input pb-3">
+          <h2 id="goals-heading" className="font-pixel text-lg leading-6 font-semibold">Goals</h2>
         </div>
-        <div className="p-4 text-center text-muted-foreground text-sm">
+        <p className="py-6 text-center text-sm text-muted-foreground">
           Select a skill to view its goals
-        </div>
-      </div>
+        </p>
+      </section>
     );
   }
 
@@ -28,65 +30,60 @@ function TasksTable({ selectedSkill, onToggleGoal, loadingGoalIds }: { selectedS
   const levelProgress = (goalsInLevel / goalsPerLevel) * 100;
 
   return (
-    <div className="min-w-0">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
-        <h2 className="text-base sm:text-lg font-semibold min-w-0 truncate">
-          Goals:
-          {" "}
-          <span className="font-normal">{selectedSkill.skillName}</span>
-        </h2>
-        <span className={cn("shrink-0 font-medium inline-flex items-center justify-center w-10 sm:w-12 h-6 text-white text-xs sm:text-sm rounded-2xl", getRankBgColor(selectedSkill.rank))}>{selectedSkill.rank}</span>
+    <section aria-labelledby="goals-heading" className={panelClass}>
+      <div className="flex items-center justify-between gap-2 border-b-2 border-input pb-3">
+        <div className="min-w-0">
+          <span className="block text-xs text-muted-foreground">Goals</span>
+          <h2 id="goals-heading" className="truncate font-pixel text-lg leading-6 font-semibold">{selectedSkill.skillName}</h2>
+        </div>
+        <RankBadge rank={selectedSkill.rank} size="pill" />
       </div>
-      <div className="p-2">
-        <p className="text-xs sm:text-sm text-muted-foreground wrap-break-word">
-          <span className="font-medium text-foreground">Goal: </span>
-          {selectedSkill.description ?? "No description"}
-        </p>
-        <div className="flex items-center mt-3 gap-2 sm:gap-3">
-          <span className="shrink-0 text-sm font-medium">
+      <p className="text-sm wrap-break-word text-muted-foreground">
+        <span className="font-medium text-foreground">Goal: </span>
+        {selectedSkill.description ?? "No description"}
+      </p>
+      <div className="grid gap-1.5">
+        <div className="flex justify-between gap-2 text-xs text-muted-foreground">
+          <span>
             Lvl
             {" "}
-            {level}
+            <strong className="font-mono font-medium text-foreground">{level}</strong>
+            {` · ${goalsInLevel}/${goalsPerLevel} goals`}
           </span>
-          <div className="relative h-5 sm:h-6 bg-muted rounded-full overflow-hidden flex-1 min-w-0">
-            <div
-              className="absolute inset-0 bg-yellow-400 rounded-full"
-              style={{ width: `${levelProgress}%` }}
-            />
-            <div className="absolute inset-0 flex items-center justify-center text-xs sm:text-sm font-medium text-foreground">
-              {`${goalsInLevel}/${goalsPerLevel} goals · ${totalSkillXp} xp`}
-            </div>
-          </div>
+          <span className="font-mono tabular-nums">{`${totalSkillXp} XP`}</span>
         </div>
+        <ProgressBar tone="level" value={levelProgress} label={`${selectedSkill.skillName} level progress`} />
       </div>
-      <div className="p-2 border rounded-md border-border flex flex-col gap-2">
+      <div className="border-2 border-input bg-background px-3">
         {selectedSkill.goals.length === 0
           ? (
-              <div className="text-center text-muted-foreground text-sm py-2">
+              <p className="py-3 text-center text-sm text-muted-foreground">
                 No goals yet
-              </div>
+              </p>
             )
           : (
-              selectedSkill.goals.map((goal) => {
-                const isLoading = loadingGoalIds.has(goal.id);
-                return (
-                  <div key={goal.id} className={cn("flex items-start gap-2 text-white rounded-md p-2 border-l-4", getRankBorderColor(selectedSkill.rank), getRankTaskBgColor(selectedSkill.rank))}>
-                    <div className="shrink-0 mt-0.5">
-                      {isLoading
-                        ? <Loader2 className="w-4 h-4 animate-spin" />
-                        : <Checkbox checked={goal.isCompleted} onCheckedChange={() => onToggleGoal(goal.id)} />}
-                    </div>
-                    <span className="text-xs sm:text-sm min-w-0 wrap-break-word flex-1">{goal.goalName}</span>
-                    <div className="shrink-0 flex gap-1">
-                      <Pencil className="w-4 h-4" />
-                      <Trash className="w-4 h-4" />
-                    </div>
-                  </div>
-                );
-              })
+              <ul className="divide-y-2 divide-dashed divide-border">
+                {selectedSkill.goals.map((goal) => {
+                  const isLoading = loadingGoalIds.has(goal.id);
+                  return (
+                    <li key={goal.id} className="flex items-start gap-2.5 py-2.5 text-sm">
+                      <div className="mt-px grid size-[18px] shrink-0 place-items-center">
+                        {isLoading
+                          ? <Loader2 className="size-4 animate-spin text-primary motion-reduce:animate-none" aria-label="Saving" />
+                          : <Checkbox checked={goal.isCompleted} onCheckedChange={() => onToggleGoal(goal.id)} aria-label={goal.goalName} />}
+                      </div>
+                      <span className={cn("min-w-0 flex-1 wrap-break-word", goal.isCompleted && "text-muted-foreground line-through")}>{goal.goalName}</span>
+                      <div aria-hidden="true" className="flex shrink-0 gap-2 text-muted-foreground">
+                        <Pencil className="size-4" />
+                        <Trash className="size-4" />
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
             )}
       </div>
-    </div>
+    </section>
   );
 }
 

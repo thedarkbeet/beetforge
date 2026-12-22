@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import PublicHeader from "@/src/components/public-header/public-header";
+import RankBadge from "@/src/components/rank-badge/rank-badge";
 import { Button } from "@/src/components/ui/button";
 import { Input } from "@/src/components/ui/input";
 import { Label } from "@/src/components/ui/label";
@@ -46,16 +47,16 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
+    <div className="flex min-h-dvh flex-col">
       {/* Header */}
       <PublicHeader />
 
       {/* Main */}
-      <main className="flex-1 flex items-center justify-center px-4">
-        <div className="w-full max-w-sm space-y-6">
+      <main className="flex flex-1 items-center justify-center px-4 py-10 sm:py-16">
+        <div className="w-full max-w-[400px] space-y-6">
           {/* Header */}
           <div className="text-center space-y-2">
-            <h1 className="text-2xl font-semibold tracking-tight">
+            <h1 className="font-pixel text-[28px] leading-8 font-semibold">
               Welcome back
             </h1>
             <p className="text-sm text-muted-foreground">
@@ -64,7 +65,7 @@ export default function LoginPage() {
           </div>
 
           {/* Form */}
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-4 border-2 border-input bg-card p-5 shadow-panel sm:p-6">
             <div className="space-y-2">
               <Label htmlFor="email">Email</Label>
               <Input
@@ -104,23 +105,18 @@ export default function LoginPage() {
           <div className="text-center text-sm text-muted-foreground">
             Don&apos;t have an account?
             {" "}
-            <Link href="/register" className="text-foreground underline underline-offset-4 hover:text-primary">
+            <Link href="/register" className="text-primary underline underline-offset-4 hover:text-foreground">
               Create one
             </Link>
           </div>
 
           {/* Branding */}
-          <div className="pt-8 text-center">
-            <div className="inline-flex items-center gap-2 text-xs text-muted-foreground">
-              <span className="font-medium">S</span>
-              <span className="text-muted-foreground/50">A</span>
-              <span className="text-muted-foreground/50">B</span>
-              <span className="text-muted-foreground/50">C</span>
-              <span className="text-muted-foreground/50">D</span>
-              <span className="text-muted-foreground/50">E</span>
-              <span className="mx-2">—</span>
-              <span>Level up your life</span>
-            </div>
+          <div className="flex items-center justify-center gap-1.5">
+            <RankBadge rank="S" size="xs" />
+            <RankBadge rank="A" size="xs" />
+            <RankBadge rank="B" size="xs" />
+            <RankBadge rank="C" size="xs" />
+            <span className="ml-1.5 text-xs text-muted-foreground">— Level up your life</span>
           </div>
         </div>
       </main>

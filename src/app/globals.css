@@ -8,19 +8,6 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -37,89 +24,151 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
+  --radius-sm: var(--radius);
+  --radius-md: var(--radius);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-2xl: calc(var(--radius) + 8px);
-  --radius-3xl: calc(var(--radius) + 12px);
-  --radius-4xl: calc(var(--radius) + 16px);
+  --radius-xl: var(--radius);
+  --radius-2xl: var(--radius);
+  --radius-3xl: var(--radius);
+  --radius-4xl: var(--radius);
+  --font-pixel: var(--font-pixelify-sans);
+  --color-selection: var(--selection);
+  --color-xp-fill: var(--xp-fill);
+  --color-level-fill: var(--level-fill);
+  --color-xp-track: var(--xp-track);
+  --color-rank-s: var(--rank-s);
+  --color-rank-a: var(--rank-a);
+  --color-rank-b: var(--rank-b);
+  --color-rank-c: var(--rank-c);
+  --color-on-rank: var(--on-rank);
+  --shadow-panel: 4px 4px 0 0 rgb(0 0 0 / 0.45);
+  --shadow-button: 3px 3px 0 0 rgb(0 0 0 / 0.5);
+  --shadow-pressed: 1px 1px 0 0 rgb(0 0 0 / 0.5);
+  --shadow-bevel: inset -3px -3px 0 0 rgb(0 0 0 / 0.25), inset 3px 3px 0 0 rgb(255 255 255 / 0.25);
 }
 
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.141 0.005 285.823);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.141 0.005 285.823);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.141 0.005 285.823);
-  --primary: oklch(0.21 0.006 285.885);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.967 0.001 286.375);
-  --secondary-foreground: oklch(0.21 0.006 285.885);
-  --muted: oklch(0.967 0.001 286.375);
-  --muted-foreground: oklch(0.552 0.016 285.938);
-  --accent: oklch(0.967 0.001 286.375);
-  --accent-foreground: oklch(0.21 0.006 285.885);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.92 0.004 286.32);
-  --input: oklch(0.92 0.004 286.32);
-  --ring: oklch(0.705 0.015 286.067);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.141 0.005 285.823);
-  --sidebar-primary: oklch(0.21 0.006 285.885);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.967 0.001 286.375);
-  --sidebar-accent-foreground: oklch(0.21 0.006 285.885);
-  --sidebar-border: oklch(0.92 0.004 286.32);
-  --sidebar-ring: oklch(0.705 0.015 286.067);
-}
+  /* Pixel Hearth (dark only). Source of truth: the beetForge design system. */
+  --radius: 0px;
+  --background: #14110f;
+  --foreground: #f1e9dc;
+  --card: #1d1915;
+  --card-foreground: #f1e9dc;
+  --popover: #241f1a;
+  --popover-foreground: #f1e9dc;
+  --primary: #56d4bd;
+  --primary-foreground: #0f201c;
+  --secondary: #2a241e;
+  --secondary-foreground: #e8dfd0;
+  --muted: #221d18;
+  --muted-foreground: #a89f90;
+  --accent: #2e2721;
+  --accent-foreground: #f1e9dc;
+  --destructive: #ff7b6b;
+  --border: #3d342b;
+  --input: #7a6c5d;
+  --ring: #56d4bd;
 
-.dark {
-  --background: oklch(0.141 0.005 285.823);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.21 0.006 285.885);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.21 0.006 285.885);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.92 0.004 286.32);
-  --primary-foreground: oklch(0.21 0.006 285.885);
-  --secondary: oklch(0.274 0.006 286.033);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.274 0.006 286.033);
-  --muted-foreground: oklch(0.705 0.015 286.067);
-  --accent: oklch(0.274 0.006 286.033);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.552 0.016 285.938);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.21 0.006 285.885);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.274 0.006 286.033);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.552 0.016 285.938);
+  /* Progress */
+  --selection: #56d4bd24;
+  --xp-fill: #56d4bd;
+  --level-fill: #f0a24a;
+  --xp-track: #2a241e;
+
+  /* Ranks: the hue family per rank is fixed (S purple, A red, B lime, C yellow). */
+  --rank-s: #c597ff;
+  --rank-a: #ff7a66;
+  --rank-b: #a3e05e;
+  --rank-c: #ffd752;
+  --on-rank: #14110f;
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
+  html {
+    color-scheme: dark;
+  }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground font-sans;
+    /* A faint 16px dot grid on the page ground. */
+    background-image: radial-gradient(var(--border) 1px, transparent 1px);
+    background-size: 16px 16px;
+  }
+}
+
+@layer components {
+  /* Segmented fill for progress bars: 8px blocks, 2px gaps. */
+  .segmented {
+    mask: repeating-linear-gradient(90deg, #000 0 8px, transparent 8px 10px);
+  }
+  .segmented-thin {
+    mask: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 6px);
+  }
+
+  /*
+   * Character placeholder: an 8x8 sprite drawn with a box-shadow grid from
+   * theme colors. Set --px to scale it (4px fits a 56px tile).
+   */
+  .pixel-avatar {
+    --px: 4px;
+    position: relative;
+  }
+  .pixel-avatar::before {
+    content: "";
+    position: absolute;
+    left: calc(50% - var(--px) * 4.5);
+    top: calc(50% - var(--px) * 4);
+    width: var(--px);
+    height: var(--px);
+    box-shadow:
+      calc(var(--px) * 2) 0 var(--xp-fill),
+      calc(var(--px) * 3) 0 var(--xp-fill),
+      calc(var(--px) * 4) 0 var(--xp-fill),
+      calc(var(--px) * 5) 0 var(--xp-fill),
+      calc(var(--px) * 6) 0 var(--xp-fill),
+      var(--px) var(--px) var(--xp-fill),
+      calc(var(--px) * 2) var(--px) var(--foreground),
+      calc(var(--px) * 3) var(--px) var(--foreground),
+      calc(var(--px) * 4) var(--px) var(--foreground),
+      calc(var(--px) * 5) var(--px) var(--foreground),
+      calc(var(--px) * 6) var(--px) var(--foreground),
+      calc(var(--px) * 7) var(--px) var(--xp-fill),
+      var(--px) calc(var(--px) * 2) var(--foreground),
+      calc(var(--px) * 2) calc(var(--px) * 2) var(--foreground),
+      calc(var(--px) * 3) calc(var(--px) * 2) var(--background),
+      calc(var(--px) * 4) calc(var(--px) * 2) var(--foreground),
+      calc(var(--px) * 5) calc(var(--px) * 2) var(--foreground),
+      calc(var(--px) * 6) calc(var(--px) * 2) var(--background),
+      calc(var(--px) * 7) calc(var(--px) * 2) var(--foreground),
+      var(--px) calc(var(--px) * 3) var(--foreground),
+      calc(var(--px) * 2) calc(var(--px) * 3) var(--foreground),
+      calc(var(--px) * 3) calc(var(--px) * 3) var(--foreground),
+      calc(var(--px) * 4) calc(var(--px) * 3) var(--foreground),
+      calc(var(--px) * 5) calc(var(--px) * 3) var(--foreground),
+      calc(var(--px) * 6) calc(var(--px) * 3) var(--foreground),
+      calc(var(--px) * 7) calc(var(--px) * 3) var(--foreground),
+      calc(var(--px) * 2) calc(var(--px) * 4) var(--level-fill),
+      calc(var(--px) * 3) calc(var(--px) * 4) var(--level-fill),
+      calc(var(--px) * 4) calc(var(--px) * 4) var(--level-fill),
+      calc(var(--px) * 5) calc(var(--px) * 4) var(--level-fill),
+      calc(var(--px) * 6) calc(var(--px) * 4) var(--level-fill),
+      var(--px) calc(var(--px) * 5) var(--primary),
+      calc(var(--px) * 2) calc(var(--px) * 5) var(--primary),
+      calc(var(--px) * 3) calc(var(--px) * 5) var(--primary),
+      calc(var(--px) * 4) calc(var(--px) * 5) var(--primary),
+      calc(var(--px) * 5) calc(var(--px) * 5) var(--primary),
+      calc(var(--px) * 6) calc(var(--px) * 5) var(--primary),
+      calc(var(--px) * 7) calc(var(--px) * 5) var(--primary),
+      var(--px) calc(var(--px) * 6) var(--primary),
+      calc(var(--px) * 2) calc(var(--px) * 6) var(--primary),
+      calc(var(--px) * 3) calc(var(--px) * 6) var(--primary),
+      calc(var(--px) * 4) calc(var(--px) * 6) var(--primary),
+      calc(var(--px) * 5) calc(var(--px) * 6) var(--primary),
+      calc(var(--px) * 6) calc(var(--px) * 6) var(--primary),
+      calc(var(--px) * 7) calc(var(--px) * 6) var(--primary),
+      calc(var(--px) * 2) calc(var(--px) * 7) var(--input),
+      calc(var(--px) * 6) calc(var(--px) * 7) var(--input);
   }
 }

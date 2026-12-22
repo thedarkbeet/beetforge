@@ -5,6 +5,7 @@ import type { NewSkill, Skill } from "@/src/entities/rank/types";
 
 import Character from "@/src/components/character/character";
 import Header from "@/src/components/header/header";
+import ProgressBar from "@/src/components/progress-bar/progress-bar";
 import SkillsTable from "@/src/components/skills-table/skills-table";
 import TasksTable from "@/src/components/tasks-table/tasks-table";
 import { cn } from "@/src/lib/utils";
@@ -166,17 +167,21 @@ export default function HomePage() {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center min-h-dvh">
-        <p>Loading...</p>
+      <div className="flex min-h-dvh items-center justify-center p-4">
+        <div className="grid justify-items-center gap-3 border-2 border-input bg-card px-10 py-8 shadow-panel">
+          <ProgressBar value={40} label="Loading" className="w-40" />
+          <p className="text-sm text-muted-foreground">Loading...</p>
+        </div>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="flex items-center justify-center min-h-dvh">
-        <p className="text-red-500">
+      <div className="flex min-h-dvh items-center justify-center p-4">
+        <p role="alert" className="border-2 border-destructive bg-card px-8 py-10 text-sm text-destructive shadow-panel">
           Error:
+          {" "}
           {error}
         </p>
       </div>
@@ -184,37 +189,37 @@ export default function HomePage() {
   }
 
   return (
-    <div className="min-h-dvh p-4 sm:p-6 lg:p-8">
-      <div className="mx-auto w-full max-w-7xl border rounded-lg shadow-lg">
+    <div className="min-h-dvh p-3 sm:p-6 lg:p-8">
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-3 sm:gap-6">
         <Header />
-        <main className="p-4 sm:p-6">
-          {/* Character section - full width on mobile, 2/3 on larger screens */}
-          <div className="w-full lg:w-2/3">
-            <Character />
-          </div>
+        <main className="flex flex-col gap-3 sm:gap-6">
+          <h1 className="sr-only">Dashboard</h1>
+          <Character />
 
           {/* Mobile tabs - only visible on small screens */}
-          <div className="flex gap-2 mt-6 lg:hidden">
+          <div className="grid grid-cols-2 gap-2 lg:hidden">
             <button
               type="button"
+              aria-pressed={activePanel === "skills"}
               onClick={() => setActivePanel("skills")}
               className={cn(
-                "flex-1 py-2 px-4 text-sm font-medium rounded-md transition-colors",
+                "h-9 border-2 font-pixel text-[15px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                 activePanel === "skills"
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-muted hover:bg-muted/80",
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-input bg-muted hover:bg-accent",
               )}
             >
               Skills
             </button>
             <button
               type="button"
+              aria-pressed={activePanel === "goals"}
               onClick={() => setActivePanel("goals")}
               className={cn(
-                "flex-1 py-2 px-4 text-sm font-medium rounded-md transition-colors",
+                "h-9 border-2 font-pixel text-[15px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                 activePanel === "goals"
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-muted hover:bg-muted/80",
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-input bg-muted hover:bg-accent",
               )}
             >
               Goals
@@ -222,7 +227,7 @@ export default function HomePage() {
           </div>
 
           {/* Content grid - stacked on mobile (with tabs), side-by-side on lg+ */}
-          <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <div className="grid grid-cols-1 items-start gap-3 sm:gap-6 lg:grid-cols-2">
             {/* Skills panel */}
             <div className={cn(
               "min-w-0",
