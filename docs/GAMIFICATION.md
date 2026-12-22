@@ -58,7 +58,7 @@ At rank B, four completed goals give level 2 at 0/200. Archiving one leaves thre
 - **XP rates.** C = 25, B = 50, A = 75, S = 100 per credited goal. Four credits per level at every rank.
 - **Repeat completion.** The first completion freezes the reward (`rewardRank`, `rewardXp`) on the goal. Reopening deactivates it without erasing it. Completing the same goal again restores the same amount, even if the skill rank changed. See the [mixed-rank example](DATABASE.md).
 - **Checked on creation.** Not supported. New goals always start open. The add-skill form has no completion checkbox and the API rejects `isCompleted` in a new goal. Completion is always a separate, explicit action.
-- **Dashboard.** The completed total includes archived completions, with a separate archived subtotal. This explains why the active list may be shorter.
+- **Dashboard.** The completed total includes archived completions, with a separate archived subtotal. This explains why the active list may be shorter. Implemented in the character panel (BF-11).
 
 ### Worked example
 

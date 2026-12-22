@@ -209,6 +209,7 @@ function TasksTable({ selectedSkill, actions, loadingGoalIds }: { selectedSkill:
   // because a rank change makes a single XP denominator misleading.
   const { level, goalsInLevel, goalsPerLevel, totalSkillXp } = selectedSkill.progress;
   const levelProgress = (goalsInLevel / goalsPerLevel) * 100;
+  const goalsToNext = goalsPerLevel - goalsInLevel;
 
   return (
     <section aria-labelledby="goals-heading" className={panelClass}>
@@ -253,12 +254,15 @@ function TasksTable({ selectedSkill, actions, loadingGoalIds }: { selectedSkill:
           <span className="font-mono tabular-nums">{`${totalSkillXp} XP`}</span>
         </div>
         <ProgressBar tone="level" value={levelProgress} label={`${selectedSkill.skillName} level progress`} />
+        <p className="text-xs text-muted-foreground">
+          {`${goalsToNext} more ${goalsToNext === 1 ? "goal" : "goals"} to reach Lvl ${level + 1}. XP depends on rank; levels don't.`}
+        </p>
       </div>
       <div className="border-2 border-input bg-background px-3">
         {selectedSkill.goals.length === 0
           ? (
               <p className="py-3 text-center text-sm text-muted-foreground">
-                No goals yet
+                No goals yet. Add the first one below.
               </p>
             )
           : (

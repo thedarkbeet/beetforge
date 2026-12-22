@@ -42,15 +42,15 @@ Use **Goal** for the item a user checks off. The existing `TasksTable` component
 
 ## Implementation snapshot
 
-Reviewed on 2026-12-21 against the local `dev` branch. This is a code review, not a runtime test.
+Reviewed on 2026-12-22 against `dev` after milestone 0.3.0 (BF-08 to BF-11), with API tests and browser checks recorded in the [roadmap](ROADMAP.md).
 
-| Area              | Current behavior                                                                                                   | Gap to close                                                                                  |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| Accounts          | Registration, login, logout and session-based access exist.                                                        | Verify account isolation across a complete session.                                           |
-| Skill creation    | The form requires a name, description, rank and at least one nonblank goal. The API accepts a skill without goals. | Separate requests can leave a saved skill with missing goals. Give the user a way to recover. |
-| Goal management   | Users can select a skill and toggle its goals. The API accepts additional goals for an existing skill.             | Expose that action on the dashboard. Editing and deletion are pending.                        |
-| Skill progression | The table displays stored levels and XP. Completing a goal changes only its completion flag.                       | Award credit and show level changes.                                                          |
-| Character         | The name, level and XP are hardcoded in the character component.                                                   | Replace sample values with account-specific information.                                      |
+| Area              | Current behavior                                                                                                         | Gap to close                                                |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
+| Accounts          | Registration, login, logout and session-based access exist.                                                              | Verify account isolation across a complete session (BF-12). |
+| Skill creation    | The form saves a skill with its initial goals atomically, keeps the draft on failure and points at the invalid goal.     | None for the MVP.                                           |
+| Goal management   | Users add, rename, complete, reopen and archive goals. Skills can be renamed, re-ranked, archived and restored.          | No physical deletion by design.                             |
+| Skill progression | Completion freezes a reward by rank; levels come from credited goals; archived work keeps its credit.                    | None for the MVP.                                           |
+| Character         | Shows the signed-in email, skill count, completed goals with an archived subtotal and open goals. No global level or XP. | No display name or avatar choice.                           |
 
 Rank colors are mapped in `src/entities/rank/tokens.ts` and themed by the `--rank-*` variables in `src/app/globals.css`. S is purple, A is red, B is lime and C is yellow. Keep the rank letter visible so users can distinguish ranks without color.
 

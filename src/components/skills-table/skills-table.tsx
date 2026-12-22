@@ -96,7 +96,11 @@ function SkillsTable({ skills, archivedSkills, selectedSkillId, setSelectedSkill
       </div>
       {skills.length === 0
         ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">No skills yet</p>
+            <p className="py-6 text-center text-sm text-muted-foreground">
+              {archivedSkills.length > 0
+                ? "No active skills. Restore one below or add a new skill."
+                : "No skills yet. Use Add Skill to create your first one."}
+            </p>
           )
         : (
             <ul className="divide-y-2 divide-dashed divide-border">
