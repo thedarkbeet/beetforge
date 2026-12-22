@@ -64,9 +64,9 @@ At rank B, four completed goals give level 2 at 0/200. Archiving one leaves thre
 
 A B-rank skill has three credited goals: level 1, 3/4, 150 XP. Completing a fourth goal freezes B = 50 on it: level 2, 0/4, 200 XP. The user changes the rank to S and reopens that goal: level 1, 3/4, 150 XP. Completing it again restores its frozen 50, not 100: level 2, 0/4, 200 XP. A new fifth goal earns S = 100: level 2, 1/4, 300 XP. Archiving the fourth goal hides it, while the summary still shows five completed goals, one of them archived, and 300 XP.
 
-## Open rollout question
+## Rollout decision
 
-- **Existing data.** Preview a recalculation from completed goals before rollout. Compare differences per skill. Demo seed values are independent of recorded goals. Do not silently overwrite existing progress or combine it with backfilled credit. Resolved in BF-05.
+- **Existing data.** Resolved in BF-05 (2026-12-21): completed goals without a reward receive the current skill rank's rate, and stored legacy progress is replaced by derived progress when reads switch in BF-07. See [Database](DATABASE.md#reward-backfill-and-rollout-bf-05).
 
 ## Implementation contract for a future change
 
