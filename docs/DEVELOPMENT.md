@@ -170,6 +170,15 @@ Expect the schema to be up to date before starting Next.js. Register a new local
 
 Use focused commits such as `docs: clarify local setup`. Review the [pre-commit hook](../.husky/pre-commit) and staged changes. Keep intentional lockfile updates with their matching manifest changes. Never commit credentials, generated Prisma output or unrelated edits.
 
+## Deployment
+
+Vercel runs the `vercel-build` script ([vercel-build.ts](../prisma/scripts/vercel-build.ts)) instead of `build`, unless the project overrides the Build Command. On production deployments (`VERCEL_ENV=production`) it runs `prisma migrate deploy` before `next build`. Preview and development deployments only build and never migrate.
+
+- Set `DIRECT_URL` for the Production environment only. With Supabase use the Session pooler string on port 5432. The direct host is IPv6-only and the transaction pooler on port 6543 cannot run migrations. The script fails the build when `DIRECT_URL` is missing instead of falling back to `DATABASE_URL`.
+- Do not expose production database variables to Preview deployments.
+- A failed migration fails the deployment, and the previous deployment keeps serving. Fix the migration state with `pnpm exec prisma migrate status` from a temporary shell before redeploying.
+- To migrate by hand, set both URLs in a temporary shell rather than editing `.env`, then run `pnpm exec prisma migrate status` and `pnpm exec prisma migrate deploy`. Never run the seed against production.
+
 ## Troubleshooting
 
 | Symptom                                        | First action                                                                                                                                                 |
