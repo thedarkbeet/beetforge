@@ -54,10 +54,10 @@ export function createUserTracker() {
   };
 }
 
-export async function createSkill(cookie: string, skillName = "Fixture skill"): Promise<string> {
+export async function createSkill(cookie: string, skillName = "Fixture skill", rank?: "S" | "A" | "B" | "C"): Promise<string> {
   const res = await apiFetch<{ skill: { id: string } }>("/api/skills", {
     method: "POST",
-    body: { skillName },
+    body: { skillName, rank },
     cookie,
   });
   if (res.status !== 201) {

@@ -22,9 +22,10 @@ function TasksTable({ selectedSkill, onToggleGoal, loadingGoalIds }: { selectedS
     );
   }
 
-  const xpProgress = selectedSkill.nextLevelXp > 0
-    ? (selectedSkill.currentXp / selectedSkill.nextLevelXp) * 100
-    : 0;
+  // Level progress is goals toward the next level; XP is shown separately
+  // because a rank change makes a single XP denominator misleading.
+  const { level, goalsInLevel, goalsPerLevel, totalSkillXp } = selectedSkill.progress;
+  const levelProgress = (goalsInLevel / goalsPerLevel) * 100;
 
   return (
     <div className="min-w-0">
@@ -45,15 +46,15 @@ function TasksTable({ selectedSkill, onToggleGoal, loadingGoalIds }: { selectedS
           <span className="shrink-0 text-sm font-medium">
             Lvl
             {" "}
-            {selectedSkill.level}
+            {level}
           </span>
           <div className="relative h-5 sm:h-6 bg-muted rounded-full overflow-hidden flex-1 min-w-0">
             <div
               className="absolute inset-0 bg-yellow-400 rounded-full"
-              style={{ width: `${xpProgress}%` }}
+              style={{ width: `${levelProgress}%` }}
             />
             <div className="absolute inset-0 flex items-center justify-center text-xs sm:text-sm font-medium text-foreground">
-              {`${selectedSkill.currentXp}/${selectedSkill.nextLevelXp} xp`}
+              {`${goalsInLevel}/${goalsPerLevel} goals · ${totalSkillXp} xp`}
             </div>
           </div>
         </div>

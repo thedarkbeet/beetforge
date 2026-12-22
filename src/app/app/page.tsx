@@ -39,25 +39,21 @@ export default function HomePage() {
     }
   };
 
+  const fetchSkills = async (): Promise<Skill[]> => {
+    const res = await fetch("/api/skills");
+    if (!res.ok) {
+      throw new Error("Failed to fetch skills");
+    }
+    const data = await res.json();
+    return data.skills;
+  };
+
   // Load skills on mount
   useEffect(() => {
-    async function fetchSkills() {
-      try {
-        const res = await fetch("/api/skills");
-        if (!res.ok) {
-          throw new Error("Failed to fetch skills");
-        }
-        const data = await res.json();
-        setSkills(data.skills);
-      }
-      catch (err) {
-        setError(err instanceof Error ? err.message : "Unknown error");
-      }
-      finally {
-        setIsLoading(false);
-      }
-    }
-    fetchSkills();
+    fetchSkills()
+      .then(setSkills)
+      .catch(err => setError(err instanceof Error ? err.message : "Unknown error"))
+      .finally(() => setIsLoading(false));
   }, []);
 
   const addSkill = async (newSkill: NewSkill) => {
@@ -105,9 +101,7 @@ export default function HomePage() {
         skillName: createdSkill.skillName,
         description: createdSkill.description,
         rank: createdSkill.rank,
-        level: createdSkill.level,
-        currentXp: createdSkill.currentXp,
-        nextLevelXp: createdSkill.nextLevelXp,
+        progress: createdSkill.progress,
         goals: createdGoals.map(g => ({
           id: g.id,
           goalName: g.goalName,
@@ -123,33 +117,43 @@ export default function HomePage() {
   };
 
   const toggleGoal = async (goalId: string) => {
+    const current = skills.flatMap(skill => skill.goals).find(goal => goal.id === goalId);
+    if (!current || loadingGoalIds.has(goalId)) {
+      return;
+    }
     setLoadingGoalIds(prev => new Set(prev).add(goalId));
 
     try {
+      // Send the desired state, so a retry cannot undo the first request.
       const res = await fetch(`/api/goals/${goalId}`, {
         method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isCompleted: !current.isCompleted }),
       });
 
       if (!res.ok) {
-        throw new Error("Failed to toggle goal");
+        throw new Error("Failed to update goal");
       }
 
-      const { goal: updatedGoal } = await res.json();
+      const { goal: savedGoal, progress } = await res.json();
 
-      // Update the goal in the skills state
+      // Render the committed goal and the server's progress for its skill.
       setSkills(prev =>
-        prev.map(skill => ({
-          ...skill,
-          goals: skill.goals.map(goal =>
-            goal.id === goalId
-              ? { ...goal, isCompleted: updatedGoal.isCompleted }
-              : goal,
-          ),
-        })),
+        prev.map(skill => skill.id !== savedGoal.skillId
+          ? skill
+          : {
+              ...skill,
+              progress,
+              goals: skill.goals.map(goal =>
+                goal.id === goalId ? { ...goal, isCompleted: savedGoal.isCompleted } : goal,
+              ),
+            }),
       );
     }
     catch (err) {
-      console.error("Error toggling goal:", err);
+      console.error("Error updating goal:", err);
+      // The outcome is uncertain: reconcile with the server before the next action.
+      await fetchSkills().then(setSkills).catch(() => {});
     }
     finally {
       setLoadingGoalIds((prev) => {

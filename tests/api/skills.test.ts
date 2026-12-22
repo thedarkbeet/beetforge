@@ -14,9 +14,7 @@ type Skill = {
   skillName: string;
   description: string | null;
   rank: string;
-  level: number;
-  currentXp: number;
-  nextLevelXp: number;
+  progress: { level: number; creditedGoals: number; goalsInLevel: number; goalsPerLevel: number; totalSkillXp: number };
   createdAt: string;
   goals?: Array<{ id: string; goalName: string; isCompleted: boolean }>;
 };
@@ -102,8 +100,9 @@ describe("/api/skills", () => {
       expect(res.data.skill.skillName).toBe("TypeScript Mastery");
       expect(res.data.skill.description).toBe("Learn advanced TypeScript");
       expect(res.data.skill.rank).toBe("A");
-      expect(res.data.skill.level).toBe(1);
-      expect(res.data.skill.currentXp).toBe(0);
+      expect(res.data.skill.progress).toEqual({ level: 1, creditedGoals: 0, goalsInLevel: 0, goalsPerLevel: 4, totalSkillXp: 0 });
+      expect(res.data.skill.goals).toEqual([]);
+      expect(res.data.skill).not.toHaveProperty("currentXp");
     });
 
     it("returns 201 with default rank B when not specified", async () => {
@@ -153,6 +152,8 @@ describe("/api/skills", () => {
 
       const listed = res.data.skills.find(s => s.id === skillId);
       expect(listed?.goals?.map(g => g.id)).toEqual([goalId]);
+      expect(listed?.progress).toMatchObject({ level: 1, creditedGoals: 0, totalSkillXp: 0 });
+      expect(listed).not.toHaveProperty("level");
     });
   });
 });

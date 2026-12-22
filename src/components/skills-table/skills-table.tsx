@@ -40,11 +40,9 @@ function SkillsTable({ skills, selectedSkillId, setSelectedSkillId, onAddSkill }
                   {skill.rank}
                 </TableCell>
                 <TableCell className="text-center max-w-[120px] sm:max-w-none truncate">{skill.skillName}</TableCell>
-                <TableCell className="text-center">{skill.level}</TableCell>
+                <TableCell className="text-center">{skill.progress.level}</TableCell>
                 <TableCell className="text-center hidden sm:table-cell">
-                  {skill.currentXp}
-                  /
-                  {skill.nextLevelXp}
+                  {skill.progress.totalSkillXp}
                 </TableCell>
                 <TableCell className="text-right hidden sm:table-cell">actions</TableCell>
               </TableRow>

@@ -59,6 +59,9 @@ model Skill {
   currentXp   Int      @default(0)
   nextLevelXp Int      @default(100)
 
+  // Set on archive, cleared on restore (BF-10).
+  archivedAt  DateTime?
+
   goals       Goal[]
 
   createdAt   DateTime @default(now())
@@ -77,6 +80,14 @@ model Goal {
 
   goalName    String
   isCompleted Boolean  @default(false)
+
+  // Latest active completion time. Null when open or unknown (historical rows).
+  completedAt DateTime?
+  // Reward frozen at first completion and kept across reopening (BF-04).
+  rewardRank  Rank?
+  rewardXp    Int?
+  // Individual archive state, independent of the parent skill (BF-10).
+  archivedAt  DateTime?
 
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt

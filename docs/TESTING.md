@@ -16,17 +16,19 @@ Write the smallest test that would catch the behavior breaking. For a bug, repro
 
 ## Current baseline
 
-Source inventory on 2026-12-21, local `dev` at `c161eaa`. Counts are declarations, not a passing test report.
+Source inventory on 2026-12-21 after BF-07. Counts are declarations, not a passing test report.
 
-| Suite                                       |  Cases | Examples in source                                                             |
-| ------------------------------------------- | -----: | ------------------------------------------------------------------------------ |
-| [Authentication](../tests/api/auth.test.ts) |     12 | Registration validation, duplicate email, login, identity, logout cookie       |
-| [Skills](../tests/api/skills.test.ts)       |      9 | Empty list, authentication, rank validation, API default B, nested goals       |
-| [Goals](../tests/api/goals.test.ts)         |     14 | Missing and foreign resources, goal creation (always open), toggles, retrieval |
-| [DB guard](../tests/unit/db-guard.test.ts)  |     10 | Missing, mismatched, non-test and remote targets; no credentials in errors     |
-| **Total**                                   | **45** | Three HTTP integration files and one unit file                                 |
+| Suite                                                    |   Cases | Examples in source                                                                                                      |
+| -------------------------------------------------------- | ------: | ----------------------------------------------------------------------------------------------------------------------- |
+| [Authentication](../tests/api/auth.test.ts)              |      12 | Registration validation, duplicate email, login, identity, logout cookie                                                |
+| [Skills](../tests/api/skills.test.ts)                    |       9 | Empty list, authentication, rank validation, API default B, nested goals                                                |
+| [Goals](../tests/api/goals.test.ts)                      |      26 | Goal creation, explicit completion, rejected bodies, level boundary, frozen reward, row lock, concurrency, failed write |
+| [DB guard](../tests/unit/db-guard.test.ts)               |      10 | Missing, mismatched, non-test and remote targets; no credentials in errors                                              |
+| [Progression](../tests/unit/progression.test.ts)         |      52 | Credits per level at each rank, mixed ranks, worked example, boundary reversal                                          |
+| [Reward backfill](../tests/data/reward-backfill.test.ts) |      13 | Both migrations and rollbacks, preview, idempotent backfill, refusals, constraints                                      |
+| **Total**                                                | **122** | Three HTTP integration files, two unit files and one data file                                                          |
 
-[Vitest](../vitest.config.ts) defines two projects. `unit` runs `tests/unit/**/*.test.ts` without a database or server. `api` runs `tests/api/**/*.test.ts` sequentially, one file at a time. Its [global setup](../tests/vitest.global-setup.ts) runs the [database guard](../tests/helpers/db-guard.ts), then starts a [Next.js development server](../tests/helpers/next-server.ts) on an available port with the current Node binary and waits for a JSON 401 from `GET /api/auth/me`. The [HTTP helper](../tests/helpers/http.ts) sends JSON and optional cookies. [Fixtures](../tests/helpers/fixtures.ts) register synthetic users and create skills and goals per case, so any single case can run on its own. The [Prisma helper](../tests/helpers/prisma.ts) runs the guard on import and deletes only the users a file created.
+[Vitest](../vitest.config.ts) defines three projects that run in order: `unit`, `api`, then `data`. `unit` runs `tests/unit/**/*.test.ts` without a database or server. `data` runs `tests/data/**/*.test.ts` against the guarded test database without a server. Its maintenance rehearsals act on the whole database, so it runs after `api`. Each project sets an explicit `sequence.groupOrder`: a non-parallel project left at the default 0 is moved to a final group. `api` runs `tests/api/**/*.test.ts` sequentially, one file at a time. Its [global setup](../tests/vitest.global-setup.ts) runs the [database guard](../tests/helpers/db-guard.ts), then starts a [Next.js development server](../tests/helpers/next-server.ts) on an available port with the current Node binary and waits for a JSON 401 from `GET /api/auth/me`. The [HTTP helper](../tests/helpers/http.ts) sends JSON and optional cookies. [Fixtures](../tests/helpers/fixtures.ts) register synthetic users and create skills and goals per case, so any single case can run on its own. The [Prisma helper](../tests/helpers/prisma.ts) runs the guard on import and deletes only the users a file created.
 
 ### Protect the database before any API run
 
@@ -48,9 +50,10 @@ Use unique synthetic users per test and clean up only records created by that te
 
 | Command                                 | Scope                                                                |
 | --------------------------------------- | -------------------------------------------------------------------- |
-| `pnpm test`                             | Both projects                                                        |
+| `pnpm test`                             | All three projects, in order                                         |
 | `pnpm test:unit`                        | Unit project. No database or server.                                 |
 | `pnpm test:api`                         | API project against the guarded test database                        |
+| `pnpm test:data`                        | Data maintenance rehearsals. Test database, no server.               |
 | `pnpm test:api tests/api/goals.test.ts` | Run the complete goal file while changing goal behavior              |
 | `pnpm test:watch`                       | Watch the API project. Every rerun can write and delete records.     |
 | `pnpm typecheck`                        | Application type check plus [test type check](../tsconfig.test.json) |
