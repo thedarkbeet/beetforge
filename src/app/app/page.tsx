@@ -7,6 +7,7 @@ import type { Goal, NewSkill, SaveResult, Skill, SkillEdit } from "@/src/entitie
 import Character from "@/src/components/character/character";
 import Header from "@/src/components/header/header";
 import ProgressBar from "@/src/components/progress-bar/progress-bar";
+import SiteFooter from "@/src/components/site-footer/site-footer";
 import SkillsTable from "@/src/components/skills-table/skills-table";
 import TasksTable from "@/src/components/tasks-table/tasks-table";
 import { Button } from "@/src/components/ui/button";
@@ -338,8 +339,8 @@ export default function HomePage() {
   }
 
   return (
-    <div className="min-h-dvh p-3 sm:p-6 lg:p-8">
-      <div className="mx-auto flex w-full max-w-7xl flex-col gap-3 sm:gap-6">
+    <div className="flex min-h-dvh flex-col p-3 sm:p-6 lg:p-8">
+      <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-3 sm:gap-6">
         <Header />
         <main className="flex flex-col gap-3 sm:gap-6">
           <h1 className="sr-only">Dashboard</h1>
@@ -416,6 +417,7 @@ export default function HomePage() {
             </div>
           </div>
         </main>
+        <SiteFooter flush />
       </div>
     </div>
   );

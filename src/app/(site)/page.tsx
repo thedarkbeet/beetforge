@@ -6,6 +6,7 @@ import type { Rank } from "@/src/entities/rank/types";
 import ProgressBar from "@/src/components/progress-bar/progress-bar";
 import PublicHeader from "@/src/components/public-header/public-header";
 import RankBadge from "@/src/components/rank-badge/rank-badge";
+import SiteFooter from "@/src/components/site-footer/site-footer";
 import { Button } from "@/src/components/ui/button";
 
 // Illustrative rows for the hero preview; not user data.
@@ -107,11 +108,7 @@ export default function LandingPage() {
         </div>
       </main>
 
-      <footer className="shrink-0 border-t-2 border-dashed border-border py-4">
-        <div className="container mx-auto px-4 text-center text-xs text-muted-foreground">
-          BeetForge © 2026
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

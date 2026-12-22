@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import PublicHeader from "@/src/components/public-header/public-header";
 import RankBadge from "@/src/components/rank-badge/rank-badge";
+import SiteFooter from "@/src/components/site-footer/site-footer";
 import { Button } from "@/src/components/ui/button";
 import { Input } from "@/src/components/ui/input";
 import { Label } from "@/src/components/ui/label";
@@ -120,6 +121,7 @@ export default function LoginPage() {
           </div>
         </div>
       </main>
+      <SiteFooter />
     </div>
   );
 }
