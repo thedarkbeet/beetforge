@@ -1,24 +1,29 @@
+import ProgressBar from "../progress-bar/progress-bar";
+
+// Placeholder until BF-11 defines what the character summarizes.
+const xp = 720;
+const xpToNext = 1850;
+
 function Character() {
   return (
-    <>
-      <div className="flex justify-between">
-        <span className="text-lg font-medium ml-2">
-          Siri
-        </span>
-        <span className="text-lg text-center font-medium ml-2">
-          Level: 10
-        </span>
-      </div>
-      <div className="relative h-8 bg-gray-200 rounded-full overflow-hidden">
-        <div
-          className="absolute inset-0 bg-blue-500 rounded-full"
-          style={{ width: `${(720 / 1850) * 100}%` }}
-        />
-        <div className="absolute inset-0 flex items-center justify-center text-sm font-medium text-gray-800">
-          720/1850 exp.
+    <section aria-label="Character" className="flex items-center gap-3 border-2 border-input bg-card p-3 shadow-panel sm:gap-5 sm:p-5">
+      <div aria-hidden="true" className="pixel-avatar size-14 shrink-0 border-2 border-input bg-muted" />
+      <div className="grid min-w-0 flex-1 gap-2">
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="font-pixel text-xl leading-6 font-semibold">Siri</span>
+          <span className="text-sm text-muted-foreground">
+            Level
+            {" "}
+            <strong className="font-mono font-medium text-foreground">10</strong>
+          </span>
+        </div>
+        <ProgressBar value={(xp / xpToNext) * 100} label="Character XP" />
+        <div className="flex justify-between gap-2 text-xs text-muted-foreground">
+          <span>Character XP</span>
+          <span className="font-mono tabular-nums">{`${xp} / ${xpToNext}`}</span>
         </div>
       </div>
-    </>
+    </section>
   );
 }
 

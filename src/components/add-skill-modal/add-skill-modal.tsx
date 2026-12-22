@@ -69,10 +69,13 @@ function AddSkillModal({ onAddSkill }: { onAddSkill: (skill: NewSkill) => void }
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline">Add Skill</Button>
+        <Button variant="outline" size="sm">
+          <Plus />
+          Add Skill
+        </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[425px]">
-        <form onSubmit={handleSubmit}>
+      <DialogContent className="sm:max-w-[460px]">
+        <form onSubmit={handleSubmit} className="grid gap-5">
           <DialogHeader>
             <DialogTitle>Add Skill</DialogTitle>
             <DialogDescription>
@@ -110,10 +113,10 @@ function AddSkillModal({ onAddSkill }: { onAddSkill: (skill: NewSkill) => void }
               />
             </div>
             <div className="grid gap-2">
-              <div className="grid grid-cols-[auto_1fr] items-center gap-2">
+              <div className="flex items-center gap-2">
                 <Label htmlFor="name-2">Goals</Label>
-                <Button type="button" variant="outline" size="icon" onClick={addGoal}>
-                  <Plus className="w-4 h-4" />
+                <Button type="button" variant="outline" size="icon-sm" aria-label="Add goal" onClick={addGoal}>
+                  <Plus />
                 </Button>
               </div>
               {goals.map((goal, index) => (
@@ -135,13 +138,13 @@ function AddSkillModal({ onAddSkill }: { onAddSkill: (skill: NewSkill) => void }
                     onClick={() => removeGoal(goal.id)}
                     disabled={goals.length === 1}
                   >
-                    <X className="w-4 h-4" />
+                    <X />
                   </Button>
                 </div>
               ))}
             </div>
           </div>
-          <DialogFooter>
+          <DialogFooter className="gap-3 border-t-2 border-dashed border-border pt-4">
             <DialogClose asChild>
               <Button type="button" variant="outline">Cancel</Button>
             </DialogClose>

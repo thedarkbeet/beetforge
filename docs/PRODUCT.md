@@ -52,7 +52,7 @@ Reviewed on 2026-12-21 against the local `dev` branch. This is a code review, no
 | Skill progression | The table displays stored levels and XP. Completing a goal changes only its completion flag.                       | Award credit and show level changes.                                                          |
 | Character         | The name, level and XP are hardcoded in the character component.                                                   | Replace sample values with account-specific information.                                      |
 
-Rank colors currently come from `src/entities/rank/tokens.ts`. S is purple, A is red, B is lime and C is yellow. Keep the rank letter visible so users can distinguish ranks without color.
+Rank colors are mapped in `src/entities/rank/tokens.ts` and themed by the `--rank-*` variables in `src/app/globals.css`. S is purple, A is red, B is lime and C is yellow. Keep the rank letter visible so users can distinguish ranks without color.
 
 ## MVP decisions
 

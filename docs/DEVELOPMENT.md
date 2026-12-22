@@ -183,6 +183,6 @@ Use focused commits such as `docs: clarify local setup`. Review the [pre-commit 
 | Database appears empty after switching folders | Check the Compose project, named volume, database and environment overrides before seeding. Never use volume deletion as a diagnostic step.                  |
 | Database rejects login                         | Verify the role, database, saved volume credentials and URL encoding. Do not paste connection strings into tickets.                                          |
 | Next dev lock or unexpected port               | Stop the other dev or test process for this checkout. Use the actual URL printed in the terminal.                                                            |
-| Build fails fetching Geist fonts               | [Root layout](../src/app/layout.tsx) imports Google fonts. Check network access to the font provider before investigating Prisma.                            |
+| Build fails fetching Google fonts              | [Root layout](../src/app/layout.tsx) imports Google fonts. Check network access to the font provider before investigating Prisma.                            |
 
 References: [pnpm install](https://pnpm.io/10.x/cli/install), [Next.js environment loading](https://nextjs.org/docs/app/guides/environment-variables), [Prisma 7 to 8](https://www.prisma.io/docs/orm/coming-from-prisma-orm-7), [Compose stop](https://docs.docker.com/reference/cli/docker/compose/stop/).

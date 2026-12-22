@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import Brand from "@/src/components/brand/brand";
 import { Button } from "@/src/components/ui/button";
 
 function Header() {
@@ -24,28 +25,19 @@ function Header() {
   };
 
   return (
-    <header className="flex flex-wrap items-center justify-between gap-2 p-3 sm:p-4 border-b">
-      <h1 className="text-lg sm:text-xl font-semibold">BeetForge</h1>
-      <div className="flex gap-1 sm:gap-2 items-center">
-        <button
-          type="button"
-          className="px-2 sm:px-4 py-1.5 sm:py-2 text-sm font-medium rounded-md hover:bg-muted transition-colors"
-        >
+    <header className="flex flex-wrap items-center justify-between gap-3 border-2 border-input bg-card px-3 py-2.5 shadow-panel sm:px-4 sm:py-3">
+      <Brand href="/app" />
+      <nav aria-label="Main" className="flex items-center gap-1 sm:gap-2">
+        <Button variant="ghost" size="sm" aria-current="page" className="text-primary">
           Main
-        </button>
-        <button
-          type="button"
-          className="hidden sm:block px-4 py-2 text-sm font-medium rounded-md hover:bg-muted transition-colors"
-        >
+        </Button>
+        <Button variant="ghost" size="sm" className="hidden sm:inline-flex">
           Rewards
-        </button>
-        <button
-          type="button"
-          className="hidden sm:block px-4 py-2 text-sm font-medium rounded-md hover:bg-muted transition-colors"
-        >
+        </Button>
+        <Button variant="ghost" size="sm" className="hidden sm:inline-flex">
           Help
-        </button>
-        <div className="hidden sm:block w-px h-6 bg-border mx-2" />
+        </Button>
+        <span aria-hidden="true" className="mx-1 hidden h-6 w-0.5 bg-input sm:block" />
         <Button
           variant="outline"
           size="sm"
@@ -54,7 +46,7 @@ function Header() {
         >
           {isLoading ? "..." : "Sign Out"}
         </Button>
-      </div>
+      </nav>
     </header>
   );
 }
