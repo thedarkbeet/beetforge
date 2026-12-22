@@ -1,16 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import type { TestUser } from "../helpers";
+
 import {
   apiFetch,
-  cleanupUserByEmail,
-  extractSessionCookie,
-  uniqueEmail,
+  createGoal,
+  createSkill,
+  createUserTracker,
 } from "../helpers";
-
-type Skill = {
-  id: string;
-  skillName: string;
-};
 
 type Goal = {
   id: string;
@@ -22,71 +19,27 @@ type Goal = {
 };
 
 describe("/api/goals", () => {
-  const testEmail = uniqueEmail("goals");
-  const testPassword = "securePass123!";
-  let sessionCookie: string;
-  let testSkillId: string;
-  let testGoalId: string;
+  const users = createUserTracker();
 
-  // Second user for isolation tests
-  const otherEmail = uniqueEmail("goals-other");
-  let otherSessionCookie: string;
-  let otherSkillId: string;
+  // Each case creates the skills and goals it needs. Only the accounts are
+  // shared, so any single case can run on its own.
+  let owner: TestUser;
+  let other: TestUser;
 
   beforeAll(async () => {
-    // Cleanup
-    await cleanupUserByEmail(testEmail);
-    await cleanupUserByEmail(otherEmail);
-
-    // Create first user and login
-    await apiFetch("/api/auth/register", {
-      method: "POST",
-      body: { email: testEmail, password: testPassword },
-    });
-
-    const loginRes = await apiFetch("/api/auth/login", {
-      method: "POST",
-      body: { email: testEmail, password: testPassword },
-    });
-    sessionCookie = extractSessionCookie(loginRes.setCookie)!;
-
-    // Create a skill for the first user
-    const skillRes = await apiFetch<{ skill: Skill }>("/api/skills", {
-      method: "POST",
-      body: { skillName: "Test Skill for Goals" },
-      cookie: sessionCookie,
-    });
-    testSkillId = skillRes.data.skill.id;
-
-    // Create second user and login
-    await apiFetch("/api/auth/register", {
-      method: "POST",
-      body: { email: otherEmail, password: testPassword },
-    });
-
-    const otherLoginRes = await apiFetch("/api/auth/login", {
-      method: "POST",
-      body: { email: otherEmail, password: testPassword },
-    });
-    otherSessionCookie = extractSessionCookie(otherLoginRes.setCookie)!;
-
-    // Create a skill for the second user
-    const otherSkillRes = await apiFetch<{ skill: Skill }>("/api/skills", {
-      method: "POST",
-      body: { skillName: "Other User Skill" },
-      cookie: otherSessionCookie,
-    });
-    otherSkillId = otherSkillRes.data.skill.id;
+    owner = await users.create("goals");
+    other = await users.create("goals-other");
   });
 
   afterAll(async () => {
-    await cleanupUserByEmail(testEmail);
-    await cleanupUserByEmail(otherEmail);
+    await users.cleanup();
   });
 
   describe("pOST /api/skills/:skillId/goals", () => {
     it("returns 401 without authentication", async () => {
-      const res = await apiFetch(`/api/skills/${testSkillId}/goals`, {
+      const skillId = await createSkill(owner.cookie);
+
+      const res = await apiFetch(`/api/skills/${skillId}/goals`, {
         method: "POST",
         body: { goalName: "Test Goal" },
       });
@@ -96,11 +49,10 @@ describe("/api/goals", () => {
     });
 
     it("returns 404 when skill does not exist", async () => {
-      const fakeSkillId = "nonexistent-skill-id";
-      const res = await apiFetch(`/api/skills/${fakeSkillId}/goals`, {
+      const res = await apiFetch("/api/skills/nonexistent-skill-id/goals", {
         method: "POST",
         body: { goalName: "Test Goal" },
-        cookie: sessionCookie,
+        cookie: owner.cookie,
       });
 
       expect(res.status).toBe(404);
@@ -108,11 +60,12 @@ describe("/api/goals", () => {
     });
 
     it("returns 404 when skill belongs to another user", async () => {
-      // Try to add goal to other user's skill
+      const otherSkillId = await createSkill(other.cookie, "Other User Skill");
+
       const res = await apiFetch(`/api/skills/${otherSkillId}/goals`, {
         method: "POST",
         body: { goalName: "Sneaky Goal" },
-        cookie: sessionCookie,
+        cookie: owner.cookie,
       });
 
       expect(res.status).toBe(404);
@@ -120,10 +73,12 @@ describe("/api/goals", () => {
     });
 
     it("returns 400 when goalName is missing", async () => {
-      const res = await apiFetch(`/api/skills/${testSkillId}/goals`, {
+      const skillId = await createSkill(owner.cookie);
+
+      const res = await apiFetch(`/api/skills/${skillId}/goals`, {
         method: "POST",
         body: { goalName: "" },
-        cookie: sessionCookie,
+        cookie: owner.cookie,
       });
 
       expect(res.status).toBe(400);
@@ -131,10 +86,12 @@ describe("/api/goals", () => {
     });
 
     it("returns 201 and creates goal with valid input", async () => {
-      const res = await apiFetch<{ goal: Goal }>(`/api/skills/${testSkillId}/goals`, {
+      const skillId = await createSkill(owner.cookie);
+
+      const res = await apiFetch<{ goal: Goal }>(`/api/skills/${skillId}/goals`, {
         method: "POST",
         body: { goalName: "Complete TypeScript course" },
-        cookie: sessionCookie,
+        cookie: owner.cookie,
       });
 
       expect(res.status).toBe(201);
@@ -142,19 +99,30 @@ describe("/api/goals", () => {
       expect(res.data.goal.goalName).toBe("Complete TypeScript course");
       expect(res.data.goal.isCompleted).toBe(false);
       expect(res.data.goal.id).toBeDefined();
+    });
 
-      // Save for later tests
-      testGoalId = res.data.goal.id;
+    it("always creates goals open, even if the client sends isCompleted", async () => {
+      const skillId = await createSkill(owner.cookie);
+
+      const res = await apiFetch<{ goal: Goal }>(`/api/skills/${skillId}/goals`, {
+        method: "POST",
+        body: { goalName: "Prechecked attempt", isCompleted: true },
+        cookie: owner.cookie,
+      });
+
+      expect(res.status).toBe(201);
+      expect(res.data.goal.isCompleted).toBe(false);
     });
 
     it("creates multiple goals for the same skill", async () => {
+      const skillId = await createSkill(owner.cookie);
       const goals = ["Learn generics", "Master utility types", "Study inference"];
 
       for (const goalName of goals) {
-        const res = await apiFetch<{ goal: Goal }>(`/api/skills/${testSkillId}/goals`, {
+        const res = await apiFetch<{ goal: Goal }>(`/api/skills/${skillId}/goals`, {
           method: "POST",
           body: { goalName },
-          cookie: sessionCookie,
+          cookie: owner.cookie,
         });
 
         expect(res.status).toBe(201);
@@ -165,7 +133,10 @@ describe("/api/goals", () => {
 
   describe("pATCH /api/goals/:goalId", () => {
     it("returns 401 without authentication", async () => {
-      const res = await apiFetch(`/api/goals/${testGoalId}`, {
+      const skillId = await createSkill(owner.cookie);
+      const goalId = await createGoal(owner.cookie, skillId);
+
+      const res = await apiFetch(`/api/goals/${goalId}`, {
         method: "PATCH",
       });
 
@@ -174,10 +145,9 @@ describe("/api/goals", () => {
     });
 
     it("returns 404 when goal does not exist", async () => {
-      const fakeGoalId = "nonexistent-goal-id";
-      const res = await apiFetch(`/api/goals/${fakeGoalId}`, {
+      const res = await apiFetch("/api/goals/nonexistent-goal-id", {
         method: "PATCH",
-        cookie: sessionCookie,
+        cookie: owner.cookie,
       });
 
       expect(res.status).toBe(404);
@@ -185,18 +155,12 @@ describe("/api/goals", () => {
     });
 
     it("returns 404 when goal belongs to another user", async () => {
-      // First create a goal for other user
-      const otherGoalRes = await apiFetch<{ goal: Goal }>(`/api/skills/${otherSkillId}/goals`, {
-        method: "POST",
-        body: { goalName: "Other user goal" },
-        cookie: otherSessionCookie,
-      });
-      const otherGoalId = otherGoalRes.data.goal.id;
+      const otherSkillId = await createSkill(other.cookie, "Other User Skill");
+      const otherGoalId = await createGoal(other.cookie, otherSkillId, "Other user goal");
 
-      // Try to patch other user's goal
       const res = await apiFetch(`/api/goals/${otherGoalId}`, {
         method: "PATCH",
-        cookie: sessionCookie,
+        cookie: owner.cookie,
       });
 
       expect(res.status).toBe(404);
@@ -204,21 +168,34 @@ describe("/api/goals", () => {
     });
 
     it("returns 200 and toggles isCompleted from false to true", async () => {
-      const res = await apiFetch<{ goal: Goal }>(`/api/goals/${testGoalId}`, {
+      const skillId = await createSkill(owner.cookie);
+      const goalId = await createGoal(owner.cookie, skillId);
+
+      const res = await apiFetch<{ goal: Goal }>(`/api/goals/${goalId}`, {
         method: "PATCH",
-        cookie: sessionCookie,
+        cookie: owner.cookie,
       });
 
       expect(res.status).toBe(200);
       expect(res.data.goal).toBeDefined();
       expect(res.data.goal.isCompleted).toBe(true);
-      expect(res.data.goal.id).toBe(testGoalId);
+      expect(res.data.goal.id).toBe(goalId);
     });
 
     it("returns 200 and toggles isCompleted from true back to false", async () => {
-      const res = await apiFetch<{ goal: Goal }>(`/api/goals/${testGoalId}`, {
+      const skillId = await createSkill(owner.cookie);
+      const goalId = await createGoal(owner.cookie, skillId);
+
+      // The sequence is the behavior under test: complete, then reopen.
+      const first = await apiFetch<{ goal: Goal }>(`/api/goals/${goalId}`, {
         method: "PATCH",
-        cookie: sessionCookie,
+        cookie: owner.cookie,
+      });
+      expect(first.data.goal.isCompleted).toBe(true);
+
+      const res = await apiFetch<{ goal: Goal }>(`/api/goals/${goalId}`, {
+        method: "PATCH",
+        cookie: owner.cookie,
       });
 
       expect(res.status).toBe(200);
@@ -226,34 +203,36 @@ describe("/api/goals", () => {
     });
 
     it("includes skillId in response", async () => {
-      const res = await apiFetch<{ goal: Goal }>(`/api/goals/${testGoalId}`, {
+      const skillId = await createSkill(owner.cookie);
+      const goalId = await createGoal(owner.cookie, skillId);
+
+      const res = await apiFetch<{ goal: Goal }>(`/api/goals/${goalId}`, {
         method: "PATCH",
-        cookie: sessionCookie,
+        cookie: owner.cookie,
       });
 
       expect(res.status).toBe(200);
-      expect(res.data.goal.skillId).toBe(testSkillId);
+      expect(res.data.goal.skillId).toBe(skillId);
     });
   });
 
   describe("goals appear in skills list", () => {
     it("gET /api/skills returns skills with their goals", async () => {
+      const skillId = await createSkill(owner.cookie);
+      const goalId = await createGoal(owner.cookie, skillId);
+
       const res = await apiFetch<{
         skills: Array<{ id: string; goals: Goal[] }>;
       }>("/api/skills", {
         method: "GET",
-        cookie: sessionCookie,
+        cookie: owner.cookie,
       });
 
       expect(res.status).toBe(200);
 
-      const skill = res.data.skills.find(s => s.id === testSkillId);
+      const skill = res.data.skills.find(s => s.id === skillId);
       expect(skill).toBeDefined();
-      expect(skill!.goals.length).toBeGreaterThan(0);
-
-      // Check that our created goal is there
-      const goal = skill!.goals.find(g => g.id === testGoalId);
-      expect(goal).toBeDefined();
+      expect(skill!.goals.map(g => g.id)).toEqual([goalId]);
     });
   });
 });

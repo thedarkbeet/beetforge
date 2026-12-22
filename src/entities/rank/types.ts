@@ -17,10 +17,12 @@ export type Skill = {
   goals: Goal[];
 };
 
-/** DTO for creating a new skill (no id, goals without id) */
+/**
+ * DTO for creating a new skill (no id, goals without id).
+ * New goals always start open; completion is a separate action.
+ */
 export type NewGoal = {
   goalName: string;
-  isCompleted: boolean;
 };
 
 export type NewSkill = {

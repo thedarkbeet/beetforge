@@ -46,4 +46,10 @@ export default antfu(
       "unicorn/filename-case": "off",
     },
   },
+  {
+    files: ["**/*.md", "**/*.md/**"],
+    rules: {
+      "unicorn/filename-case": "off",
+    },
+  },
 );

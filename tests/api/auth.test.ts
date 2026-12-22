@@ -1,25 +1,30 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import type { TestUser } from "../helpers";
+
 import {
   apiFetch,
-  cleanupUserByEmail,
+  createUserTracker,
   extractSessionCookie,
   isSessionCleared,
+  TEST_PASSWORD,
   uniqueEmail,
 } from "../helpers";
 
 describe("/api/auth", () => {
-  // Unique email for this test suite to avoid conflicts
-  const testEmail = uniqueEmail("auth");
-  const testPassword = "securePass123!";
+  const users = createUserTracker();
+  const testPassword = TEST_PASSWORD;
 
-  // Clean up before and after tests
+  // Registered account for login, identity and logout cases. Registration
+  // cases create their own accounts, so every case can run on its own.
+  let existing: TestUser;
+
   beforeAll(async () => {
-    await cleanupUserByEmail(testEmail);
+    existing = await users.create("auth");
   });
 
   afterAll(async () => {
-    await cleanupUserByEmail(testEmail);
+    await users.cleanup();
   });
 
   describe("pOST /api/auth/register", () => {
@@ -44,6 +49,8 @@ describe("/api/auth", () => {
     });
 
     it("returns 201 and creates user on valid input", async () => {
+      const testEmail = users.track(uniqueEmail("auth-register"));
+
       const res = await apiFetch<{ user: { id: string; email: string } }>("/api/auth/register", {
         method: "POST",
         body: { email: testEmail, password: testPassword },
@@ -58,7 +65,7 @@ describe("/api/auth", () => {
     it("returns 409 when user already exists", async () => {
       const res = await apiFetch("/api/auth/register", {
         method: "POST",
-        body: { email: testEmail, password: testPassword },
+        body: { email: existing.email, password: testPassword },
       });
 
       expect(res.status).toBe(409);
@@ -90,7 +97,7 @@ describe("/api/auth", () => {
     it("returns 401 for wrong password", async () => {
       const res = await apiFetch("/api/auth/login", {
         method: "POST",
-        body: { email: testEmail, password: "wrongPassword123!" },
+        body: { email: existing.email, password: "wrongPassword123!" },
       });
 
       expect(res.status).toBe(401);
@@ -100,7 +107,7 @@ describe("/api/auth", () => {
     it("returns 200 and sets session cookie on valid credentials", async () => {
       const res = await apiFetch<{ ok: boolean }>("/api/auth/login", {
         method: "POST",
-        body: { email: testEmail, password: testPassword },
+        body: { email: existing.email, password: testPassword },
       });
 
       expect(res.status).toBe(200);
@@ -127,7 +134,7 @@ describe("/api/auth", () => {
       // First login to get a session cookie
       const loginRes = await apiFetch("/api/auth/login", {
         method: "POST",
-        body: { email: testEmail, password: testPassword },
+        body: { email: existing.email, password: testPassword },
       });
       const sessionCookie = extractSessionCookie(loginRes.setCookie);
       expect(sessionCookie).toBeTruthy();
@@ -140,7 +147,7 @@ describe("/api/auth", () => {
 
       expect(res.status).toBe(200);
       expect(res.data.user).toBeDefined();
-      expect(res.data.user.email).toBe(testEmail.toLowerCase());
+      expect(res.data.user.email).toBe(existing.email.toLowerCase());
     });
   });
 
@@ -149,7 +156,7 @@ describe("/api/auth", () => {
       // First login to get a session cookie
       const loginRes = await apiFetch("/api/auth/login", {
         method: "POST",
-        body: { email: testEmail, password: testPassword },
+        body: { email: existing.email, password: testPassword },
       });
       const sessionCookie = extractSessionCookie(loginRes.setCookie);
       expect(sessionCookie).toBeTruthy();

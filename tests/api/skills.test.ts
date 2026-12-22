@@ -1,10 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import type { TestUser } from "../helpers";
+
 import {
   apiFetch,
-  cleanupUserByEmail,
-  extractSessionCookie,
-  uniqueEmail,
+  createGoal,
+  createSkill,
+  createUserTracker,
 } from "../helpers";
 
 type Skill = {
@@ -20,32 +22,16 @@ type Skill = {
 };
 
 describe("/api/skills", () => {
-  const testEmail = uniqueEmail("skills");
-  const testPassword = "securePass123!";
-  let sessionCookie: string;
+  const users = createUserTracker();
+  let owner: TestUser;
 
   beforeAll(async () => {
-    // Cleanup and create a fresh user
-    await cleanupUserByEmail(testEmail);
-
-    await apiFetch("/api/auth/register", {
-      method: "POST",
-      body: { email: testEmail, password: testPassword },
-    });
-
-    const loginRes = await apiFetch("/api/auth/login", {
-      method: "POST",
-      body: { email: testEmail, password: testPassword },
-    });
-
-    sessionCookie = extractSessionCookie(loginRes.setCookie)!;
-    expect(sessionCookie).toBeTruthy();
+    owner = await users.create("skills");
   });
 
   afterAll(async () => {
-    await cleanupUserByEmail(testEmail);
+    await users.cleanup();
   });
-
   describe("gET /api/skills", () => {
     it("returns 401 without authentication", async () => {
       const res = await apiFetch("/api/skills", { method: "GET" });
@@ -55,14 +41,15 @@ describe("/api/skills", () => {
     });
 
     it("returns 200 with empty skills array for new user", async () => {
+      const fresh = await users.create("skills-empty");
+
       const res = await apiFetch<{ skills: Skill[] }>("/api/skills", {
         method: "GET",
-        cookie: sessionCookie,
+        cookie: fresh.cookie,
       });
 
       expect(res.status).toBe(200);
-      expect(res.data.skills).toBeDefined();
-      expect(Array.isArray(res.data.skills)).toBe(true);
+      expect(res.data.skills).toEqual([]);
     });
   });
 
@@ -81,7 +68,7 @@ describe("/api/skills", () => {
       const res = await apiFetch("/api/skills", {
         method: "POST",
         body: { skillName: "" },
-        cookie: sessionCookie,
+        cookie: owner.cookie,
       });
 
       expect(res.status).toBe(400);
@@ -92,7 +79,7 @@ describe("/api/skills", () => {
       const res = await apiFetch("/api/skills", {
         method: "POST",
         body: { skillName: "Test Skill", rank: "INVALID" },
-        cookie: sessionCookie,
+        cookie: owner.cookie,
       });
 
       expect(res.status).toBe(400);
@@ -107,7 +94,7 @@ describe("/api/skills", () => {
           description: "Learn advanced TypeScript",
           rank: "A",
         },
-        cookie: sessionCookie,
+        cookie: owner.cookie,
       });
 
       expect(res.status).toBe(201);
@@ -123,7 +110,7 @@ describe("/api/skills", () => {
       const res = await apiFetch<{ skill: Skill }>("/api/skills", {
         method: "POST",
         body: { skillName: "Default Rank Skill" },
-        cookie: sessionCookie,
+        cookie: owner.cookie,
       });
 
       expect(res.status).toBe(201);
@@ -137,7 +124,7 @@ describe("/api/skills", () => {
         const res = await apiFetch<{ skill: Skill }>("/api/skills", {
           method: "POST",
           body: { skillName: `Skill with rank ${rank}`, rank },
-          cookie: sessionCookie,
+          cookie: owner.cookie,
         });
 
         expect(res.status).toBe(201);
@@ -148,19 +135,24 @@ describe("/api/skills", () => {
 
   describe("gET /api/skills (after creating skills)", () => {
     it("returns created skills with nested goals", async () => {
+      const skillId = await createSkill(owner.cookie, "Listed skill");
+      const goalId = await createGoal(owner.cookie, skillId, "Listed goal");
+
       const res = await apiFetch<{ skills: Skill[] }>("/api/skills", {
         method: "GET",
-        cookie: sessionCookie,
+        cookie: owner.cookie,
       });
 
       expect(res.status).toBe(200);
-      expect(res.data.skills.length).toBeGreaterThan(0);
 
       // Each skill should have goals array (empty or not)
       for (const skill of res.data.skills) {
         expect(skill).toHaveProperty("goals");
         expect(Array.isArray(skill.goals)).toBe(true);
       }
+
+      const listed = res.data.skills.find(s => s.id === skillId);
+      expect(listed?.goals?.map(g => g.id)).toEqual([goalId]);
     });
   });
 });

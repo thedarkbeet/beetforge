@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Plus, X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { useState } from "react";
 
 import type { NewSkill, Rank } from "@/src/entities/rank/types";
@@ -17,12 +17,12 @@ function AddSkillModal({ onAddSkill }: { onAddSkill: (skill: NewSkill) => void }
   const [skillName, setSkillName] = useState("");
   const [description, setDescription] = useState("");
   const [rank, setRank] = useState<Rank | undefined>(undefined);
-  const [goals, setGoals] = useState<Array<{ id: number; value: string; checked: boolean }>>([
-    { id: 0, value: "", checked: false },
+  const [goals, setGoals] = useState<Array<{ id: number; value: string }>>([
+    { id: 0, value: "" },
   ]);
 
   const addGoal = () => {
-    setGoals([...goals, { id: Date.now(), value: "", checked: false }]);
+    setGoals([...goals, { id: Date.now(), value: "" }]);
   };
 
   const removeGoal = (id: number) => {
@@ -31,15 +31,6 @@ function AddSkillModal({ onAddSkill }: { onAddSkill: (skill: NewSkill) => void }
 
   const updateGoal = (id: number, value: string) => {
     setGoals(goals.map(goal => (goal.id === id ? { ...goal, value } : goal)));
-  };
-
-  const toggleGoalChecked = (id: number) => {
-    setGoals(goals.map((goal) => {
-      if (goal.id === id && goal.value.trim() !== "") {
-        return { ...goal, checked: !goal.checked };
-      }
-      return goal;
-    }));
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -54,7 +45,6 @@ function AddSkillModal({ onAddSkill }: { onAddSkill: (skill: NewSkill) => void }
       .filter(goal => goal.value.trim() !== "")
       .map(goal => ({
         goalName: goal.value.trim(),
-        isCompleted: goal.checked,
       }));
 
     if (validGoals.length === 0) {
@@ -72,7 +62,7 @@ function AddSkillModal({ onAddSkill }: { onAddSkill: (skill: NewSkill) => void }
     setSkillName("");
     setDescription("");
     setRank(undefined);
-    setGoals([{ id: 0, value: "", checked: false }]);
+    setGoals([{ id: 0, value: "" }]);
     setOpen(false);
   };
 
@@ -127,7 +117,7 @@ function AddSkillModal({ onAddSkill }: { onAddSkill: (skill: NewSkill) => void }
                 </Button>
               </div>
               {goals.map((goal, index) => (
-                <div key={goal.id} className="grid grid-cols-[1fr_auto_auto] items-center gap-2">
+                <div key={goal.id} className="grid grid-cols-[1fr_auto] items-center gap-2">
                   <Input
                     id={`goal-${goal.id}`}
                     name={`goal-${goal.id}`}
@@ -136,21 +126,12 @@ function AddSkillModal({ onAddSkill }: { onAddSkill: (skill: NewSkill) => void }
                     value={goal.value}
                     onChange={e => updateGoal(goal.id, e.target.value)}
                     required={index === 0}
-                    disabled={goal.checked}
                   />
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon"
-                    onClick={() => toggleGoalChecked(goal.id)}
-                    disabled={goal.value.trim() === ""}
-                  >
-                    <Check className="w-4 h-4" />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
+                    aria-label="Remove goal"
                     onClick={() => removeGoal(goal.id)}
                     disabled={goals.length === 1}
                   >

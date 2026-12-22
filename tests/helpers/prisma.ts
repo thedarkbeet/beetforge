@@ -2,18 +2,17 @@ import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 
 import { PrismaClient } from "../../src/generated/prisma/client";
+import { assertTestDatabase } from "./db-guard";
 
-const databaseUrl = process.env.DATABASE_URL;
-if (!databaseUrl) {
-  throw new Error("DATABASE_URL must be set for tests");
-}
+// Fail closed before any cleanup can delete rows from a non-test database.
+assertTestDatabase();
 
 /**
  * Separate PrismaClient instance for test utilities (cleanup, seeding, etc.).
  * Uses the same DATABASE_URL as the app.
  */
 export const testPrisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString: databaseUrl }),
+  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }),
   log: ["warn", "error"],
 });
 

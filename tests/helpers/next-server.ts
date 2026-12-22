@@ -1,10 +1,11 @@
-import type { ChildProcessWithoutNullStreams } from "node:child_process";
+import type { ChildProcessByStdio } from "node:child_process";
+import type { Readable } from "node:stream";
 
 import { spawn } from "node:child_process";
 import net from "node:net";
 import path from "node:path";
 
-let serverProcess: ChildProcessWithoutNullStreams | null = null;
+let serverProcess: ChildProcessByStdio<null, Readable, Readable> | null = null;
 
 
 // Shared buffer for debugging
@@ -13,9 +14,10 @@ const logs = { stdout: "", stderr: "" };
 
 const ROOT_DIR = path.resolve(import.meta.dirname, "../..");
 
-function pnpmCmd() {
-  return process.platform === "win32" ? "pnpm.cmd" : "pnpm";
-}
+// Run the Next.js CLI with the current Node binary. Spawning `pnpm.cmd`
+// without a shell fails with EINVAL on Windows in current Node versions,
+// and a direct child process is also easier to stop cleanly.
+const NEXT_BIN = path.join(ROOT_DIR, "node_modules", "next", "dist", "bin", "next");
 
 /**
  * Get a random available port by binding to port 0.
@@ -49,9 +51,9 @@ export async function startNextServer(): Promise<{ baseUrl: string; port: number
 
   console.log(`[test] Starting Next.js server on port ${port}...`);
 
-  serverProcess = spawn(
-    pnpmCmd(),
-    ["next", "dev", "--port", String(port)],
+  const child = spawn(
+    process.execPath,
+    [NEXT_BIN, "dev", "--port", String(port)],
     {
       cwd: ROOT_DIR,
       stdio: ["ignore", "pipe", "pipe"],
@@ -60,22 +62,23 @@ export async function startNextServer(): Promise<{ baseUrl: string; port: number
         NODE_ENV: "development",
         NEXT_TELEMETRY_DISABLED: "1",
       },
-    }
+    },
   );
+  serverProcess = child;
 
-  serverProcess.stdout.on("data", (data: Buffer) => {
+  child.stdout.on("data", (data: Buffer) => {
     const text = data.toString();
     logs.stdout += text;
     console.log(`[next] ${text.trim()}`);
   });
 
-  serverProcess.stderr.on("data", (data: Buffer) => {
+  child.stderr.on("data", (data: Buffer) => {
     const text = data.toString();
     logs.stderr += text;
     console.error(`[next:err] ${text.trim()}`);
   });
 
-  serverProcess.on("exit", (code) => {
+  child.on("exit", (code) => {
     if (code !== 0 && code !== null) {
       console.error(`[test] Next.js process exited with code ${code}`);
     }
@@ -115,10 +118,13 @@ export async function stopNextServer(): Promise<void> {
 }
 
 /**
- * Polls the server until it responds with 200 or times out.
+ * Polls the server until the anonymous identity endpoint answers 401 with
+ * JSON, which proves routing and the auth handler work. Any other status
+ * (for example a 500 from a broken build) keeps waiting and finally fails.
  */
 async function waitForServer(baseUrl: string, timeoutMs = 60_000): Promise<void> {
   const start = Date.now();
+  let lastStatus: number | null = null;
 
   while (Date.now() - start < timeoutMs) {
     // Check if process died
@@ -131,8 +137,9 @@ async function waitForServer(baseUrl: string, timeoutMs = 60_000): Promise<void>
 
     try {
       const res = await fetch(`${baseUrl}/api/auth/me`, { method: "GET" });
-      // Any response means server is up (even 401 is fine)
-      if (res.status) {
+      lastStatus = res.status;
+      const isJson = res.headers.get("content-type")?.includes("application/json");
+      if (res.status === 401 && isJson) {
         return;
       }
     }
@@ -143,7 +150,10 @@ async function waitForServer(baseUrl: string, timeoutMs = 60_000): Promise<void>
     await sleep(500);
   }
 
-  throw new Error(`[test] Next.js server did not start within ${timeoutMs}ms\nstdout: ${logs.stdout}\nstderr: ${logs.stderr}`);
+  throw new Error(
+    `[test] Next.js server was not ready within ${timeoutMs}ms (last status: ${lastStatus ?? "no response"})\n`
+    + `stdout: ${logs.stdout}\nstderr: ${logs.stderr}`,
+  );
 }
 
 function sleep(ms: number): Promise<void> {
