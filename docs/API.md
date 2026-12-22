@@ -4,7 +4,9 @@
 
 ## 1. Current contract
 
-Reviewed on 2026-12-21 against the [route handlers](../src/app/api/), [dashboard](../src/app/app/page.tsx) and [API tests](../tests/api/) after BF-07. Examples use illustrative IDs and timestamps.
+Reviewed on 2026-12-22 against the [route handlers](../src/app/api/), [dashboard](../src/app/app/page.tsx) and [API tests](../tests/api/) after BF-08. Examples use illustrative IDs and timestamps.
+
+**A skill and its initial goals are created in one request** (BF-08). `POST /api/skills` takes optional `goals`, validates the whole draft first and saves everything or nothing. Both create routes reject `isCompleted` in a new goal.
 
 **Goal PATCH takes an explicit desired state** (BF-07). It accepts exactly `{"isCompleted": boolean}` and rejects everything else with 400, including the former bodyless toggle and the archive, restore and edit payloads proposed in section 2.
 
@@ -39,8 +41,8 @@ All operations below require a valid session. Missing or invalid sessions return
 | Method and path                   | Request body               | Success                       | Additional failures                                           |
 | --------------------------------- | -------------------------- | ----------------------------- | ------------------------------------------------------------- |
 | `GET /api/skills`                 | None                       | 200 `{ skills: SkillView[] }` | None explicitly handled                                       |
-| `POST /api/skills`                | CreateSkill                | 201 `{ skill: SkillView }`    | 400 blank name or invalid rank                                |
-| `POST /api/skills/:skillId/goals` | `{ goalName: string }`     | 201 `{ goal: CreatedGoal }`   | 400 blank name, 404 missing skill                             |
+| `POST /api/skills`                | CreateSkill                | 201 `{ skill: SkillView }`    | 400 `INVALID_INPUT` with `field`                              |
+| `POST /api/skills/:skillId/goals` | NewGoal                    | 201 `{ goal: CreatedGoal }`   | 400 `INVALID_INPUT` with `field`, 404 `NOT_FOUND`             |
 | `PATCH /api/goals/:goalId`        | `{ isCompleted: boolean }` | 200 GoalResult                | 400 `INVALID_INPUT`, 404 `NOT_FOUND`, 409 `ARCHIVED_RESOURCE` |
 
 TypeScript notation below describes JSON over HTTP. These are documentation types. The server accepts some coerced values beyond the intended input types.
@@ -48,7 +50,8 @@ TypeScript notation below describes JSON over HTTP. These are documentation type
 ```ts
 type Rank = "S" | "A" | "B" | "C";
 type Credentials = { email: string; password: string };
-type CreateSkill = { skillName: string; description?: string | null; rank?: Rank };
+type NewGoal = { goalName: string }; // no other fields
+type CreateSkill = { skillName: string; description?: string | null; rank?: Rank; goals?: NewGoal[] };
 type GoalRow = { id: string; goalName: string; isCompleted: boolean };
 type GoalView = GoalRow & { skillId: string; completedAt: string | null; archivedAt: string | null };
 type Progress = {
@@ -65,7 +68,7 @@ type SkillView = {
   rank: Rank;
   archivedAt: string | null;
   createdAt: string;
-  goals: GoalView[]; // [] in the create response
+  goals: GoalView[]; // the saved initial goals in the create response
   progress: Progress;
 };
 type CreatedGoal = GoalRow & { createdAt: string };
@@ -74,7 +77,9 @@ type GoalResult = { goal: GoalView; progress: Progress; changed: boolean; xpDelt
 
 - The list returns `{"skills":[]}` for a new account. Skills and nested goals are ordered by ascending creation time. There is no pagination or archive filter. `progress` is derived on every read from completed goals and their frozen rewards. The legacy `level`, `currentXp` and `nextLevelXp` columns are no longer returned.
 - Skill creation trims the name and description. A blank description becomes null. Omitted or null rank defaults to B in the handler. The schema default is C. The handler uppercases rank without trimming it.
-- The create response omits goals. The UI currently submits initial goals separately. Goal creation trims the name, always starts open and ignores an incoming completion flag. Malformed JSON on either create route is treated as missing input after authorization and resource checks.
+- Skill creation validates the complete draft before writing and reports the first invalid input, for example `{"error":"Goal name is required","code":"INVALID_INPUT","field":"goals[1].goalName"}`. `goals` may be omitted or empty. Each entry must be an object whose only field is a nonblank string `goalName`. `isCompleted` is rejected because new goals always start open (BF-04), and so is any other field. The skill and all goals are saved in one transaction: a failed goal write stores nothing. The response returns the goals with their IDs in draft order.
+- Goal creation applies the same NewGoal rules, so `field` is `goalName`, `isCompleted` or the unknown key. Malformed JSON on either create route is treated as missing input after authorization and resource checks.
+- Creates are not idempotent. The [dashboard](../src/app/app/page.tsx) closes the form only after a confirmed save. After a network failure, a 5xx or an unreadable success it rereads `GET /api/skills` and treats a new skill (or goal) with the submitted names as saved. If the list cannot be read either, it checks again before sending the next create, so resubmitting an unchanged draft whose response was lost does not save it twice.
 - PATCH changes only completion. Ownership is checked through the parent skill, and a missing or foreign goal returns 404. Changes to one skill are serialized with a row lock. The first completion freezes the reward at the skill's current rank (C/B/A/S = 25/50/75/100). Reopening keeps it dormant, and completing again restores the same amount. `xpDelta` is the effect of this request. Repeating the current state returns `changed:false` and `xpDelta:0`. A failed write changes nothing and returns 500 `INTERNAL_ERROR`. An archived goal or skill returns 409, but nothing can archive yet (BF-10).
 - The [dashboard](../src/app/app/page.tsx) sends the desired state, renders the returned goal and `progress`, and reloads the list after a failed or uncertain request.
 
@@ -83,10 +88,15 @@ type GoalResult = { goal: GoalView; progress: Progress; changed: boolean; xpDelt
 After login, send `POST /api/skills` with this body.
 
 ```json
-{ "skillName": "Networking", "description": "Read a packet capture", "rank": "B" }
+{
+  "skillName": "Networking",
+  "description": "Read a packet capture",
+  "rank": "B",
+  "goals": [{ "goalName": "Identify a TCP handshake" }]
+}
 ```
 
-Use the returned `skill.id` in `POST /api/skills/:skillId/goals`.
+To add a goal later, use the returned `skill.id` in `POST /api/skills/:skillId/goals`.
 
 ```json
 { "goalName": "Match a DNS response to its query" }
@@ -114,11 +124,11 @@ The PATCH can be retried safely with the same body. After an uncertain result, r
 
 ### Current errors
 
-Explicit handler errors use a string, for example `{"error":"Skill not found"}`. The goal PATCH also returns a stable `code` (and `field` for invalid input) from [api-errors](../src/lib/api-errors.ts), for example `{"error":"Goal not found","code":"NOT_FOUND"}`. Other handlers adopt codes as they change. Login and registration pages render `data.error`. Unexpected errors can return 500. The list, logout and session lookup handlers do not guarantee a JSON envelope for uncaught exceptions. Check HTTP status and content type before parsing an error response.
+Explicit handler errors use a string, for example `{"error":"Skill not found"}`. The goal PATCH and both create routes also return a stable `code` (and `field` for invalid input) from [api-errors](../src/lib/api-errors.ts), for example `{"error":"Goal not found","code":"NOT_FOUND"}`. Other handlers adopt codes as they change. Login and registration pages render `data.error`. Unexpected errors can return 500. The list, logout and session lookup handlers do not guarantee a JSON envelope for uncaught exceptions. Check HTTP status and content type before parsing an error response.
 
 ## 2. Proposed MVP contract
 
-**Design only, except where noted.** Completion via goal PATCH, `Progress`, `GoalView` and `GoalResult` are implemented (section 1). The remaining payloads and query filters require implementation. Keep authentication paths unchanged. The decisions in [Product](PRODUCT.md) govern behavior. Endpoint shapes, archive filters and optional reward policies below are proposals.
+**Design only, except where noted.** Completion via goal PATCH, `Progress`, `GoalView`, `GoalResult` and creating a skill with initial goals are implemented (section 1). The remaining payloads and query filters require implementation. Keep authentication paths unchanged. The decisions in [Product](PRODUCT.md) govern behavior. Endpoint shapes, archive filters and optional reward policies below are proposals.
 
 ### Read and write operations
 
@@ -185,7 +195,7 @@ Proposed request to `POST /api/skills`
 }
 ```
 
-Validate the full draft before writing. Save the skill and all goals atomically. Return the assigned IDs. If one goal fails validation, save nothing and identify the invalid field. Keep the user's draft available. Do not automatically retry creates without server-side deduplication. A transaction alone cannot identify a repeated submission.
+Implemented in BF-08 as described in section 1. Validate the full draft before writing. Save the skill and all goals atomically. Return the assigned IDs. If one goal fails validation, save nothing and identify the invalid field. Keep the user's draft available. Do not automatically retry creates without server-side deduplication. A transaction alone cannot identify a repeated submission.
 
 ### Edit, complete, archive and restore
 

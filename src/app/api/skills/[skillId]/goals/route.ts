@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 
+import { apiError } from "@/src/lib/api-errors";
 import { getCurrentUser } from "@/src/lib/auth/sessions";
 import { prisma } from "@/src/lib/prisma";
+import { parseNewGoal } from "@/src/server/goals/new-goal";
 
 export async function POST(
   req: Request,
@@ -9,9 +11,8 @@ export async function POST(
 ) {
   try {
     const user = await getCurrentUser();
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    if (!user)
+      return apiError("UNAUTHORIZED", "Unauthorized");
 
     const { skillId } = await ctx.params;
 
@@ -20,21 +21,18 @@ export async function POST(
       select: { id: true },
     });
 
-    if (!skill) {
-      return NextResponse.json({ error: "Skill not found" }, { status: 404 });
-    }
+    if (!skill)
+      return apiError("NOT_FOUND", "Skill not found");
 
-    const body = await req.json().catch(() => null);
-    const goalName = String(body?.goalName ?? "").trim();
-    if (!goalName) {
-      return NextResponse.json({ error: "Goal name is required" }, { status: 400 });
-    }
+    const parsed = parseNewGoal(await req.json().catch(() => null));
+    if (!parsed.ok)
+      return apiError("INVALID_INPUT", parsed.error, parsed.field);
 
     const goal = await prisma.goal.create({
       data: {
         userId: user.id,
         skillId,
-        goalName,
+        goalName: parsed.value.goalName,
       },
       select: {
         id: true,
@@ -47,6 +45,6 @@ export async function POST(
     return NextResponse.json({ goal }, { status: 201 });
   }
   catch {
-    return NextResponse.json({ error: "server error" }, { status: 500 });
+    return apiError("INTERNAL_ERROR", "server error");
   }
 }

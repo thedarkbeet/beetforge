@@ -32,3 +32,9 @@ export type NewSkill = {
   rank: Rank;
   goals: NewGoal[];
 };
+
+/**
+ * Outcome of a create request as the form sees it. `field` names the invalid
+ * input from the API error, e.g. `goals[1].goalName`.
+ */
+export type SaveResult = { ok: true } | { ok: false; error: string; field?: string };

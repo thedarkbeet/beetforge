@@ -6,7 +6,7 @@
 
 Keep the MVP in one Next.js App Router application with one PostgreSQL database. The browser uses the existing HTTP API. A goal completion affects one skill, so its state and progress can be committed together in PostgreSQL. Splitting this operation across services would add failure modes without meeting a current product need.
 
-The first two sections below describe the local `dev` source at `c161eaa` on 2026-12-21. The working tree also contains dependency changes. Later sections propose an incremental design for the next features. No new modules or endpoints are implied to exist.
+The first two sections below describe `dev` after BF-08 on 2026-12-22. Later sections mark what BF-07 and BF-08 implemented and propose an incremental design for the remaining features. Rows and flows marked as proposed do not exist yet.
 
 ## Current ownership
 
@@ -25,9 +25,9 @@ The first two sections below describe the local `dev` source at `c161eaa` on 202
 
 **Load.** The dashboard fetches `GET /api/skills` on mount. The handler scopes the query to the authenticated user and includes nested goals. The dashboard stores the result once and derives `selectedSkill` from `selectedSkillId`. Keep this pattern so an updated list cannot leave an independent selection object stale.
 
-**Create.** The modal requires a name, description, rank and at least one goal. The API permits a skill without goals. The modal clears its inputs and closes immediately after calling `onAddSkill`. The page creates the skill, posts each goal separately and issues an extra PATCH for each prechecked goal. A failed goal request can leave a partially saved skill. Retrying the entire form can create a duplicate.
+**Create.** The modal requires a name, description, rank and at least one goal. The API permits a skill without goals. The page sends the skill and its goals in one `POST /api/skills`; [create-skill](../src/server/skills/create-skill.ts) validates the whole draft, then saves it in one nested write (BF-08). The modal stays open with its draft until the save is confirmed. A rejected field, such as `goals[1].goalName`, is mapped back to its input, marked `aria-invalid` and focused. A lost response is reconciled with `GET /api/skills` before the error is shown and again before the next create, so an unchanged resubmission is not saved twice. `TasksTable` adds a goal to the selected skill through `POST /api/skills/:skillId/goals` with the same reconciliation, keeping the typed name on failure.
 
-**Complete.** A checkbox calls `toggleGoal`. The page sends a bodyless PATCH and tracks the goal ID while waiting. The handler finds a goal owned by the user and writes the inverse of its current flag. The page updates that flag in local state. A repeated request can undo the first one. There is no archive state or XP calculation in this path.
+**Complete.** A checkbox calls `toggleGoal`, which sends the desired state as `{"isCompleted": boolean}` and tracks the goal ID while waiting. [set-completion](../src/server/goals/set-completion.ts) checks ownership through the parent skill, locks the skill row, freezes the reward on the first completion and returns the committed goal with derived progress (BF-07). The page renders that result. Repeating the same state changes nothing, so a retry cannot undo the first request. After a failed or uncertain request the page reloads the list. Archived goals and skills are rejected with 409, but nothing can archive yet (BF-10).
 
 ## Proposed boundaries for the MVP
 
@@ -38,16 +38,19 @@ Add these files only as their use cases are implemented. Keep simple reads in ro
 | `src/app/app/use-dashboard.ts`       | Dashboard requests, pending state, error recovery and refreshing stale data when the page becomes unwieldy | XP calculations and database access                              |
 | `src/app/api/**/route.ts`            | Session lookup, runtime input validation, HTTP status and response mapping                                 | Level formulas and multi-step write orchestration                |
 | `src/server/goals/set-completion.ts` | Implemented (BF-07). Ownership checks, skill row lock, explicit completion state, frozen reward and result | React state and HTTP response objects                            |
+| `src/server/goals/new-goal.ts`       | Implemented (BF-08). NewGoal validation shared by both create routes                                       | Database access                                                  |
 | `src/server/progress.ts`             | Implemented (BF-07). One grouped query from completed goals to derived progress per skill                  | Legacy stored level and XP fields                                |
 | `src/server/goals/archive-goal.ts`   | Archive transition under the same skill concurrency rules                                                  | Physical deletion and automatic reversal of credit               |
-| `src/server/skills/create-skill.ts`  | Validate relationships and save the skill plus initial goals together                                      | Dialog state and separate browser requests for each initial goal |
+| `src/server/skills/create-skill.ts`  | Implemented (BF-08). Validate the whole draft and save the skill plus initial goals together               | Dialog state and separate browser requests for each initial goal |
 | `src/entities/progression/rules.ts`  | Implemented (BF-06). Pure functions from credited goals and their saved rewards to level, bar and XP       | Prisma, cookies, network calls and UI color tokens               |
 
 Use plain TypeScript functions. Call Prisma from the server operation that owns the transaction. Pass its transaction client to any helper that writes related records. A separate repository interface adds little while there is one persistence implementation.
 
 Keep server modules out of the client import graph. Share only browser-safe types and pure functions. As types change, separate goal and skill shapes from rank presentation. A form draft may include unsaved goals. A response should include only the fields needed by the screen. Validate external input at runtime even when TypeScript types exist.
 
-## Proposed completion flow
+## Completion flow
+
+Implemented in BF-07 as shown below. Progress is derived from completed goals on every read; nothing stored is updated.
 
 ```mermaid
 sequenceDiagram
@@ -63,16 +66,15 @@ sequenceDiagram
     alt Already in desired state
         Op->>DB: Read current progress
     else Valid change
-        Op->>DB: Save state and count credited goals
-        Op->>Op: Calculate skill progress
-        Op->>DB: Update stored progress if retained
+        Op->>DB: Save state and freeze the first reward
+        Op->>DB: Derive progress from credited goals
     end
     Op->>DB: Commit
     Op-->>HTTP: Saved goal, progress and change flag
     HTTP-->>UI: Reconcile the affected skill
 ```
 
-1. Replace the toggle with an explicit target such as `{"isCompleted":true}`. Change both callers and the [goal API tests](../tests/api/goals.test.ts) in the same release. A missing state must never silently toggle a goal.
+1. Send an explicit target such as `{"isCompleted":true}` (done in BF-07, covered by the [goal API tests](../tests/api/goals.test.ts)). A missing state must never silently toggle a goal.
 2. Obtain identity from the server session. Recheck that the user owns both the goal and its parent skill. Abort without writes on an invalid relationship or an archived goal. Keep errors consistent with the [security rules](SECURITY.md).
 3. Coordinate all writes affecting the same skill, including checked creation, reopening and archival. One option is to lock the owned parent skill row first, then re-read the goal within the transaction. Different goals on one skill can otherwise overwrite each other's progress. A failed write rolls back the entire operation.
 4. Reconcile the affected goal and skill from the committed response. Show reward feedback only for a real transition. If requests overlap, refresh the skill after pending writes settle or use a revision check. A late response must not overwrite newer progress.
@@ -92,11 +94,11 @@ For example, four completed goals put a skill at level 2. Archiving one leaves t
 
 Treat archiving and reopening as separate commands. Archive a skill through its parent flag and preserve child archive states on restoration. Never use cascading deletion for this action. See the [database proposal](DATABASE.md) for historical data handling. Keep the MVP free of a global XP counter.
 
-## Proposed skill creation flow
+## Skill creation flow
 
-Submit the skill draft and initial goals in one request. Validate the complete draft before writing. Save the parent, its goals and any agreed initial credit in one transaction. Return the saved skill with server-generated IDs. Keep the existing single-goal endpoint for later additions.
+Implemented in BF-08 (see **Create** above). Submit the skill draft and initial goals in one request. Validate the complete draft before writing. Save the parent, its goals and any agreed initial credit in one transaction. Return the saved skill with server-generated IDs. Keep the existing single-goal endpoint for later additions.
 
-Keep the form open and preserve inputs on failure. Close it only after confirmation. If the server committed but the browser lost the response, reconcile before retrying. Use a stable request identifier for automatic retries of creation. A transaction prevents partial writes but cannot identify a repeated create request by itself.
+Keep the form open and preserve inputs on failure. Close it only after confirmation. If the server committed but the browser lost the response, reconcile before retrying. Use a stable request identifier if creation is ever retried automatically; the dashboard does not retry creates. A transaction prevents partial writes but cannot identify a repeated create request by itself.
 
 ## Conventions and dependency choices
 

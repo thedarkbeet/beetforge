@@ -1,7 +1,7 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import type { NewSkill, Skill } from "@/src/entities/rank/types";
+import type { Goal, NewSkill, SaveResult, Skill } from "@/src/entities/rank/types";
 
 import Character from "@/src/components/character/character";
 import Header from "@/src/components/header/header";
@@ -11,6 +11,42 @@ import TasksTable from "@/src/components/tasks-table/tasks-table";
 import { cn } from "@/src/lib/utils";
 
 type ActivePanel = "skills" | "goals";
+
+type PostOutcome<T>
+  = | { kind: "ok"; data: T }
+    | { kind: "rejected"; error: string; field?: string }
+    | { kind: "uncertain" };
+
+type Unconfirmed = { key: string; match: (list: Skill[]) => boolean };
+
+/**
+ * A 4xx means the server refused the request and stored nothing. A network
+ * failure, a 5xx or an unreadable success leaves the outcome uncertain.
+ */
+async function postJson<T>(url: string, body: unknown): Promise<PostOutcome<T>> {
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  }
+  catch {
+    return { kind: "uncertain" };
+  }
+  const data = await res.json().catch(() => null);
+  if (res.ok && data)
+    return { kind: "ok", data: data as T };
+  if (res.status >= 400 && res.status < 500) {
+    return {
+      kind: "rejected",
+      error: typeof data?.error === "string" ? data.error : "The request was rejected",
+      field: typeof data?.field === "string" ? data.field : undefined,
+    };
+  }
+  return { kind: "uncertain" };
+}
 
 export default function HomePage() {
   const [skills, setSkills] = useState<Skill[]>([]);
@@ -57,64 +93,88 @@ export default function HomePage() {
       .finally(() => setIsLoading(false));
   }, []);
 
-  const addSkill = async (newSkill: NewSkill) => {
+  // A create whose response was lost: checked against the list before the next create.
+  const unconfirmed = useRef<Unconfirmed | null>(null);
+
+  const reconcile = async (match: (list: Skill[]) => boolean): Promise<"saved" | "missing" | "unknown"> => {
     try {
-      // 1. Create the skill
-      const skillRes = await fetch("/api/skills", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          skillName: newSkill.skillName,
-          description: newSkill.description,
-          rank: newSkill.rank,
-        }),
-      });
-
-      if (!skillRes.ok) {
-        throw new Error("Failed to create skill");
-      }
-
-      const { skill: createdSkill } = await skillRes.json();
-      const skillId = createdSkill.id;
-
-      // 2. Create goals for the skill
-      const createdGoals = [];
-      for (const goal of newSkill.goals) {
-        const goalRes = await fetch(`/api/skills/${skillId}/goals`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ goalName: goal.goalName }),
-        });
-
-        if (!goalRes.ok) {
-          console.error("Failed to create goal:", goal.goalName);
-          continue;
-        }
-
-        // New goals always start open; completion is a separate action.
-        const { goal: createdGoal } = await goalRes.json();
-        createdGoals.push(createdGoal);
-      }
-
-      // 3. Add the complete skill with goals to state
-      const fullSkill: Skill = {
-        id: createdSkill.id,
-        skillName: createdSkill.skillName,
-        description: createdSkill.description,
-        rank: createdSkill.rank,
-        progress: createdSkill.progress,
-        goals: createdGoals.map(g => ({
-          id: g.id,
-          goalName: g.goalName,
-          isCompleted: g.isCompleted,
-        })),
-      };
-
-      setSkills(prev => [...prev, fullSkill]);
+      const list = await fetchSkills();
+      setSkills(list);
+      return match(list) ? "saved" : "missing";
     }
-    catch (err) {
-      console.error("Error adding skill:", err);
+    catch {
+      return "unknown";
     }
+  };
+
+  /**
+   * Sends one create request. Creates are not retried automatically, so a lost
+   * response is reconciled with the saved list instead: before reporting the
+   * failure, and again before the next create in case the server was still
+   * unreachable. `key` identifies the draft, so resubmitting an unchanged draft
+   * that did reach the server does not save it twice.
+   */
+  const createOnce = async <T,>(
+    what: string,
+    key: string,
+    match: (list: Skill[]) => boolean,
+    send: () => Promise<PostOutcome<T>>,
+    apply: (data: T) => void,
+  ): Promise<SaveResult> => {
+    const pending = unconfirmed.current;
+    if (pending) {
+      const state = await reconcile(pending.match);
+      if (state === "unknown")
+        return { ok: false, error: "Still can't reach the server. Your draft is kept; try again." };
+      unconfirmed.current = null;
+      if (state === "saved" && pending.key === key)
+        return { ok: true };
+    }
+
+    const outcome = await send();
+    if (outcome.kind === "ok") {
+      apply(outcome.data);
+      return { ok: true };
+    }
+    if (outcome.kind === "rejected")
+      return { ok: false, error: outcome.error, field: outcome.field };
+
+    unconfirmed.current = { key, match };
+    const state = await reconcile(match);
+    if (state === "unknown")
+      return { ok: false, error: `Couldn't confirm whether the ${what} was saved. Your draft is kept; try again and we'll check first.` };
+    unconfirmed.current = null;
+    return state === "saved"
+      ? { ok: true }
+      : { ok: false, error: `The ${what} was not saved. Your draft is kept; try again.` };
+  };
+
+  const addSkill = (draft: NewSkill): Promise<SaveResult> => {
+    const known = new Set(skills.map(skill => skill.id));
+    const goalNames = draft.goals.map(goal => goal.goalName).join("\n");
+    return createOnce(
+      "skill",
+      JSON.stringify(draft),
+      list => list.some(skill => !known.has(skill.id)
+        && skill.skillName === draft.skillName
+        && skill.goals.map(goal => goal.goalName).join("\n") === goalNames),
+      // The skill and its initial goals are saved atomically in one request.
+      () => postJson<{ skill: Skill }>("/api/skills", draft),
+      data => setSkills(prev => [...prev, data.skill]),
+    );
+  };
+
+  const addGoal = (skillId: string, goalName: string): Promise<SaveResult> => {
+    const known = new Set(skills.find(skill => skill.id === skillId)?.goals.map(goal => goal.id));
+    return createOnce(
+      "goal",
+      JSON.stringify([skillId, goalName]),
+      list => !!list.find(skill => skill.id === skillId)?.goals.some(goal => !known.has(goal.id) && goal.goalName === goalName),
+      () => postJson<{ goal: Goal }>(`/api/skills/${skillId}/goals`, { goalName }),
+      ({ goal }) => setSkills(prev => prev.map(skill => skill.id !== skillId
+        ? skill
+        : { ...skill, goals: [...skill.goals, { id: goal.id, goalName: goal.goalName, isCompleted: goal.isCompleted }] })),
+    );
   };
 
   const toggleGoal = async (goalId: string) => {
@@ -251,6 +311,7 @@ export default function HomePage() {
               <TasksTable
                 selectedSkill={selectedSkill}
                 onToggleGoal={toggleGoal}
+                onAddGoal={addGoal}
                 loadingGoalIds={loadingGoalIds}
               />
             </div>

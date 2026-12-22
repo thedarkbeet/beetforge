@@ -102,17 +102,43 @@ describe("/api/goals", () => {
       expect(res.data.goal.id).toBeDefined();
     });
 
-    it("always creates goals open, even if the client sends isCompleted", async () => {
+    it.each([true, false])("rejects isCompleted=%s in a new goal and stores nothing", async (isCompleted) => {
       const skillId = await createSkill(owner.cookie);
 
-      const res = await apiFetch<{ goal: Goal }>(`/api/skills/${skillId}/goals`, {
+      const res = await apiFetch(`/api/skills/${skillId}/goals`, {
         method: "POST",
-        body: { goalName: "Prechecked attempt", isCompleted: true },
+        body: { goalName: "Prechecked attempt", isCompleted },
         cookie: owner.cookie,
       });
 
-      expect(res.status).toBe(201);
-      expect(res.data.goal.isCompleted).toBe(false);
+      expect(res.status).toBe(400);
+      expect(res.data).toMatchObject({ code: "INVALID_INPUT", field: "isCompleted" });
+      expect(await testPrisma.goal.count({ where: { skillId } })).toBe(0);
+    });
+
+    it("rejects unknown goal fields", async () => {
+      const skillId = await createSkill(owner.cookie);
+
+      const res = await apiFetch(`/api/skills/${skillId}/goals`, {
+        method: "POST",
+        body: { goalName: "Sneaky", rewardXp: 500 },
+        cookie: owner.cookie,
+      });
+
+      expect(res.status).toBe(400);
+      expect(res.data).toMatchObject({ code: "INVALID_INPUT", field: "rewardXp" });
+      expect(await testPrisma.goal.count({ where: { skillId } })).toBe(0);
+    });
+
+    it("returns stable codes for missing and blank input", async () => {
+      const skillId = await createSkill(owner.cookie);
+
+      const blank = await apiFetch(`/api/skills/${skillId}/goals`, { method: "POST", body: { goalName: "   " }, cookie: owner.cookie });
+      expect(blank.status).toBe(400);
+      expect(blank.data).toMatchObject({ code: "INVALID_INPUT", field: "goalName" });
+
+      const missing = await apiFetch("/api/skills/nonexistent-skill-id/goals", { method: "POST", body: { goalName: "x" }, cookie: owner.cookie });
+      expect(missing.data).toMatchObject({ code: "NOT_FOUND" });
     });
 
     it("creates multiple goals for the same skill", async () => {

@@ -7,6 +7,7 @@ import {
   createGoal,
   createSkill,
   createUserTracker,
+  testPrisma,
 } from "../helpers";
 
 type Skill = {
@@ -129,6 +130,109 @@ describe("/api/skills", () => {
         expect(res.status).toBe(201);
         expect(res.data.skill.rank).toBe(rank);
       }
+    });
+  });
+
+  describe("pOST /api/skills with initial goals (BF-08)", () => {
+    const storedSkills = (skillName: string) =>
+      testPrisma.skill.count({ where: { skillName, user: { email: owner.email } } });
+
+    it("saves the skill and its goals together, open and in draft order", async () => {
+      const goalNames = ["First", "Second", "Third", "Fourth", "Fifth"];
+      type GoalView = { id: string; goalName: string; isCompleted: boolean; skillId: string; completedAt: string | null };
+      const res = await apiFetch<{ skill: Omit<Skill, "goals"> & { goals: GoalView[] } }>("/api/skills", {
+        method: "POST",
+        body: { skillName: "Nested", rank: "A", goals: goalNames.map(goalName => ({ goalName: `  ${goalName} ` })) },
+        cookie: owner.cookie,
+      });
+
+      expect(res.status).toBe(201);
+      const { skill } = res.data;
+      expect(skill.goals.map(goal => goal.goalName)).toEqual(goalNames);
+      expect(skill.goals.every(goal => goal.id && goal.skillId === skill.id && !goal.isCompleted && goal.completedAt === null)).toBe(true);
+      expect(skill.progress).toEqual({ level: 1, creditedGoals: 0, goalsInLevel: 0, goalsPerLevel: 4, totalSkillXp: 0 });
+
+      const list = await apiFetch<{ skills: Skill[] }>("/api/skills", { cookie: owner.cookie });
+      const listed = list.data.skills.find(s => s.id === skill.id);
+      expect(listed?.goals?.map(goal => goal.id)).toEqual(skill.goals.map(goal => goal.id));
+    });
+
+    it("accepts an empty goals array", async () => {
+      const res = await apiFetch<{ skill: Skill }>("/api/skills", {
+        method: "POST",
+        body: { skillName: "No goals", goals: [] },
+        cookie: owner.cookie,
+      });
+
+      expect(res.status).toBe(201);
+      expect(res.data.skill.goals).toEqual([]);
+    });
+
+    it.each([
+      ["a blank goal name", [{ goalName: "ok" }, { goalName: "  " }], "goals[1].goalName"],
+      ["a missing goal name", [{ goalName: "ok" }, {}], "goals[1].goalName"],
+      ["a non-string goal name", [{ goalName: 42 }], "goals[0].goalName"],
+      ["a prechecked goal", [{ goalName: "ok" }, { goalName: "done", isCompleted: true }], "goals[1].isCompleted"],
+      ["an unknown goal field", [{ goalName: "ok", rewardXp: 100 }], "goals[0].rewardXp"],
+      ["a non-object goal", ["just a string"], "goals[0]"],
+      ["goals that are not an array", { goalName: "ok" }, "goals"],
+    ])("rejects %s, identifies the field and stores nothing", async (_case, goals, field) => {
+      const skillName = `Invalid draft ${field}`;
+      const res = await apiFetch("/api/skills", {
+        method: "POST",
+        body: { skillName, goals },
+        cookie: owner.cookie,
+      });
+
+      expect(res.status).toBe(400);
+      expect(res.data).toMatchObject({ code: "INVALID_INPUT", field });
+      expect(await storedSkills(skillName)).toBe(0);
+    });
+
+    it("reports invalid skill fields with codes", async () => {
+      const blank = await apiFetch("/api/skills", { method: "POST", body: { skillName: " " }, cookie: owner.cookie });
+      expect(blank.data).toMatchObject({ code: "INVALID_INPUT", field: "skillName" });
+
+      const rank = await apiFetch("/api/skills", { method: "POST", body: { skillName: "Bad rank", rank: "Z" }, cookie: owner.cookie });
+      expect(rank.data).toMatchObject({ code: "INVALID_INPUT", field: "rank" });
+    });
+
+    it("rolls back the skill and earlier goals when a goal write fails", async () => {
+      const marker = `fail_${Date.now()}`;
+      const skillName = `Rollback ${marker}`;
+
+      // Force a database failure on the third goal insert only.
+      await testPrisma.$executeRawUnsafe(`
+        CREATE FUNCTION "${marker}"() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN RAISE EXCEPTION 'forced failure'; END $$`);
+      await testPrisma.$executeRawUnsafe(`
+        CREATE TRIGGER "${marker}" BEFORE INSERT ON "Goal"
+        FOR EACH ROW WHEN (NEW."goalName" = '${marker}') EXECUTE FUNCTION "${marker}"()`);
+      try {
+        const res = await apiFetch("/api/skills", {
+          method: "POST",
+          body: { skillName, goals: [{ goalName: "saved first" }, { goalName: "saved second" }, { goalName: marker }] },
+          cookie: owner.cookie,
+        });
+        expect(res.status).toBe(500);
+        expect(res.data).toMatchObject({ code: "INTERNAL_ERROR" });
+      }
+      finally {
+        await testPrisma.$executeRawUnsafe(`DROP TRIGGER "${marker}" ON "Goal"`);
+        await testPrisma.$executeRawUnsafe(`DROP FUNCTION "${marker}"()`);
+      }
+
+      expect(await storedSkills(skillName)).toBe(0);
+      expect(await testPrisma.goal.count({ where: { goalName: { in: ["saved first", "saved second"] }, user: { email: owner.email } } })).toBe(0);
+
+      // A retry of the same draft then saves exactly one skill.
+      const retry = await apiFetch("/api/skills", {
+        method: "POST",
+        body: { skillName, goals: [{ goalName: "saved first" }, { goalName: "saved second" }, { goalName: marker }] },
+        cookie: owner.cookie,
+      });
+      expect(retry.status).toBe(201);
+      expect(await storedSkills(skillName)).toBe(1);
     });
   });
 

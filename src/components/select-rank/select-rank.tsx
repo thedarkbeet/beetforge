@@ -5,10 +5,18 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 
 const ranks: Rank[] = ["S", "A", "B", "C"];
 
-function SelectRank({ value, onValueChange }: { value?: Rank; onValueChange?: (value: Rank) => void }) {
+type SelectRankProps = {
+  id?: string;
+  value?: Rank;
+  invalid?: boolean;
+  disabled?: boolean;
+  onValueChange?: (value: Rank) => void;
+};
+
+function SelectRank({ id, value, invalid, disabled, onValueChange }: SelectRankProps) {
   return (
-    <Select value={value} onValueChange={val => val && onValueChange?.(val as Rank)}>
-      <SelectTrigger className="w-[160px]">
+    <Select value={value} disabled={disabled} onValueChange={val => val && onValueChange?.(val as Rank)}>
+      <SelectTrigger id={id} aria-invalid={invalid || undefined} className="w-[160px]">
         <SelectValue placeholder="Select a rank" />
       </SelectTrigger>
       <SelectContent>

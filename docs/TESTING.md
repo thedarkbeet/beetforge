@@ -81,25 +81,25 @@ Use [Gamification](GAMIFICATION.md) for the policy and [Database](DATABASE.md) f
 
 Unit tests should cover the count boundaries and the sum of recorded awards. Integration tests should prove that the server stores the right awards and filters archived goals correctly. Do not duplicate the entire numeric table in the browser suite.
 
-### API transition and consistency
+### API consistency cases
 
-The current PATCH is a bodyless toggle. Keep those tests until the [explicit-state contract](API.md) ships. Change the handler, both dashboard callers and the affected tests together.
+The explicit-state PATCH shipped in BF-07 and nested creation in BF-08. The bodyless toggle tests were replaced. Assert each case after a fresh read.
 
-| Future case                                                                                    | What to assert after a fresh read                                                                                                               |
-| ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Same goal completed twice with the same desired state                                          | One credit. An immediate sequential retry reports no change and zero XP delta.                                                                  |
-| Two simultaneous completions of the same open goal                                             | One committed award. Assert the final result independently of response order.                                                                   |
-| Two different open goals on the same skill completed concurrently, starting with three credits | Five credits, level 2 and one goal into the level. Both contributions remain.                                                                   |
-| Invalid initial goal in a new skill draft                                                      | The request fails and no part of the draft appears. Separately force a failure after a write in an isolated transaction test to prove rollback. |
-| Change rank, then reopen a prior completion                                                    | The original award is reversed. Other skills and accounts are unchanged.                                                                        |
-| Archived parent or foreign goal                                                                | Reject the write. Compare stored state before and after for both accounts.                                                                      |
+| Case                                                                                           | What to assert                                                                                                                                  | Coverage                                                                                  |
+| ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Same goal completed twice with the same desired state                                          | One credit. An immediate sequential retry reports no change and zero XP delta.                                                                  | [Goal tests](../tests/api/goals.test.ts) (BF-07)                                          |
+| Two simultaneous completions of the same open goal                                             | One committed award. Assert the final result independently of response order.                                                                   | [Goal tests](../tests/api/goals.test.ts) (BF-07)                                          |
+| Two different open goals on the same skill completed concurrently, starting with three credits | Five credits, level 2 and one goal into the level. Both contributions remain.                                                                   | [Goal tests](../tests/api/goals.test.ts) (BF-07), four concurrent goals from zero credits |
+| Invalid initial goal in a new skill draft                                                      | The request fails and no part of the draft appears. Separately force a failure after a write in an isolated transaction test to prove rollback. | [Skill tests](../tests/api/skills.test.ts) (BF-08)                                        |
+| Change rank, then reopen a prior completion                                                    | The original award is reversed. Other skills and accounts are unchanged.                                                                        | [Goal tests](../tests/api/goals.test.ts) (BF-07)                                          |
+| Archived parent or foreign goal                                                                | Reject the write. Compare stored state before and after for both accounts.                                                                      | Foreign goal covered (BF-07). Archived parent pending BF-10                               |
 
 ## Browser and security checks
 
 Playwright is a future option. Start with these manual journeys and automate them once the UI stabilizes.
 
 - Create an account, log in, save a skill with an initial goal, reload, complete the goal and verify persistence. Log out and confirm the next account starts with its own data.
-- Once implemented, fail a nested save, verify the draft survives, retry and confirm a single saved skill. Archive and restore it on a narrow viewport.
+- Fail a nested save, verify the draft survives, retry and confirm a single saved skill. Passed in the BF-08 browser check on 2026-12-22 (see [Roadmap](ROADMAP.md)). Once BF-10 ships, archive and restore the skill on a narrow viewport.
 
 Map the [security acceptance checks](SECURITY.md) to the lowest layer that can demonstrate them. Some checks require deployed configuration or future controls.
 
