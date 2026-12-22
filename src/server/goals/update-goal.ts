@@ -68,7 +68,7 @@ export function parseGoalCommand(body: unknown): GoalCommand | { error: string; 
 /**
  * Applies one command to a goal (BF-07, BF-09; docs/GAMIFICATION.md).
  *
- * Ownership is checked through the parent skill. Writes to one skill are
+ * Ownership is checked on the goal and its parent skill. Writes to one skill are
  * serialized by locking its row, then the goal is re-read inside the same
  * transaction, so duplicate or concurrent requests grant one reward. The first
  * completion freezes `rewardRank/rewardXp`; reopening keeps them, and completing
@@ -83,8 +83,9 @@ export async function updateGoal(
   command: GoalCommand,
 ): Promise<UpdateGoalOutcome> {
   return prisma.$transaction(async (tx) => {
+    // Both owner columns must match the session (SECURITY ownership transition).
     const owned = await tx.goal.findFirst({
-      where: { id: goalId, skill: { userId } },
+      where: { id: goalId, userId, skill: { userId } },
       select: { skillId: true },
     });
     if (!owned)

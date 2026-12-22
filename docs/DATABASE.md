@@ -62,7 +62,7 @@ All four current foreign keys cascade on physical deletion. Deleting a user remo
 
 ### Ownership gap
 
-A goal points to a user and a skill independently. The database can accept a goal owned by Alice that refers to Bob's skill because both references exist. The current creation handler checks the parent first. The schema still allows inconsistent data from another writer. The list handler loads goals through skills while the completion handler checks the goal's own user ID.
+A goal points to a user and a skill independently. The database can accept a goal owned by Alice that refers to Bob's skill because both references exist. The current creation handler checks the parent first. The schema still allows inconsistent data from another writer. The list handler loads goals through skills. Since BF-12, goal PATCH requires both owner columns to match the session, so such a goal would be listed under its skill owner but neither account could change it. Goal creation locks the owned parent skill and writes the same owner to both columns.
 
 Before changing ownership, run this read-only check on an authorized database copy. A nonzero count requires investigation. Never choose an owner automatically.
 

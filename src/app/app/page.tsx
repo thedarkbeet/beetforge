@@ -7,6 +7,7 @@ import type { Goal, NewSkill, SaveResult, Skill, SkillEdit } from "@/src/entitie
 import Character from "@/src/components/character/character";
 import Header from "@/src/components/header/header";
 import ProgressBar from "@/src/components/progress-bar/progress-bar";
+import SiteFooter from "@/src/components/site-footer/site-footer";
 import SkillsTable from "@/src/components/skills-table/skills-table";
 import TasksTable from "@/src/components/tasks-table/tasks-table";
 import { Button } from "@/src/components/ui/button";
@@ -21,6 +22,14 @@ type PostOutcome<T>
     | { kind: "uncertain" };
 
 type Unconfirmed = { key: string; match: (list: Skill[]) => boolean };
+
+/**
+ * The session expired or was revoked. The 401 response cleared the cookie, so
+ * the proxy lets the login page open; a full navigation drops this account's state.
+ */
+function signInAgain() {
+  window.location.assign("/login");
+}
 
 /**
  * A 4xx means the server refused the request and stored nothing. A network
@@ -38,6 +47,8 @@ async function sendJson<T>(method: "POST" | "PATCH", url: string, body: unknown)
   catch {
     return { kind: "uncertain" };
   }
+  if (res.status === 401)
+    signInAgain();
   const data = await res.json().catch(() => null);
   if (res.ok && data)
     return { kind: "ok", data: data as T };
@@ -88,6 +99,8 @@ export default function HomePage() {
   const fetchSkills = async (): Promise<Skill[]> => {
     // Archived skills too: they count in the summary and can be restored.
     const res = await fetch("/api/skills?scope=all");
+    if (res.status === 401)
+      signInAgain();
     if (!res.ok) {
       throw new Error("Failed to fetch skills");
     }
@@ -261,6 +274,10 @@ export default function HomePage() {
         body: JSON.stringify({ isCompleted: !current.isCompleted }),
       });
 
+      if (res.status === 401) {
+        signInAgain();
+        return;
+      }
       if (!res.ok) {
         throw new Error("Failed to update goal");
       }
@@ -322,8 +339,8 @@ export default function HomePage() {
   }
 
   return (
-    <div className="min-h-dvh p-3 sm:p-6 lg:p-8">
-      <div className="mx-auto flex w-full max-w-7xl flex-col gap-3 sm:gap-6">
+    <div className="flex min-h-dvh flex-col p-3 sm:p-6 lg:p-8">
+      <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-3 sm:gap-6">
         <Header />
         <main className="flex flex-col gap-3 sm:gap-6">
           <h1 className="sr-only">Dashboard</h1>
@@ -400,6 +417,7 @@ export default function HomePage() {
             </div>
           </div>
         </main>
+        <SiteFooter flush />
       </div>
     </div>
   );

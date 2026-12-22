@@ -187,6 +187,33 @@ describe("archive and restore (BF-10)", () => {
         .toEqual({ isCompleted: false, goalName: "goal 0", archivedAt: null });
     });
 
+    // BF-12: the archive state is checked under the skill row lock, not before it.
+    it("does not create a goal under a skill archived while the request waits", async () => {
+      const skillId = await createSkill(owner.cookie, "Archived meanwhile");
+
+      let release!: () => void;
+      let locked!: () => void;
+      const releaseSignal = new Promise<void>(resolve => (release = resolve));
+      const lockedSignal = new Promise<void>(resolve => (locked = resolve));
+      const holder = testPrisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "Skill" WHERE id = ${skillId} FOR UPDATE`;
+        locked();
+        await releaseSignal;
+        await tx.skill.update({ where: { id: skillId }, data: { archivedAt: new Date() } });
+      }, { timeout: 20_000 });
+      await lockedSignal;
+
+      const pending = apiFetch(`/api/skills/${skillId}/goals`, { method: "POST", body: { goalName: "late" }, cookie: owner.cookie });
+      await new Promise(resolve => setTimeout(resolve, 750));
+      release();
+      await holder;
+      const res = await pending;
+
+      expect(res.status).toBe(409);
+      expect(res.data).toMatchObject({ code: "ARCHIVED_RESOURCE" });
+      expect(await testPrisma.goal.count({ where: { skillId } })).toBe(0);
+    });
+
     it("rejects an archive command mixed with edits or with a non-boolean flag", async () => {
       const skillId = await createSkill(owner.cookie, "Mixed");
 

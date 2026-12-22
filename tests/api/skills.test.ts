@@ -197,6 +197,39 @@ describe("/api/skills", () => {
       expect(rank.data).toMatchObject({ code: "INVALID_INPUT", field: "rank" });
     });
 
+    // BF-12: typed fields are no longer coerced, and fields the server owns are rejected.
+    it.each([
+      ["a numeric skill name", { skillName: 42 }, "skillName"],
+      ["an object description", { skillName: "Typed", description: { text: "x" } }, "description"],
+      ["a numeric rank", { skillName: "Typed", rank: 5 }, "rank"],
+      ["a client owner ID", { skillName: "Typed", userId: "someone-else" }, "userId"],
+      ["client progress", { skillName: "Typed", level: 9 }, "level"],
+      ["a non-object body", ["Typed"], ""],
+    ])("rejects %s and stores nothing", async (_case, body, field) => {
+      const before = await testPrisma.skill.count({ where: { user: { email: owner.email } } });
+
+      const res = await apiFetch("/api/skills", { method: "POST", body, cookie: owner.cookie });
+
+      expect(res.status).toBe(400);
+      expect(res.data).toMatchObject({ code: "INVALID_INPUT" });
+      if (field)
+        expect(res.data).toMatchObject({ field });
+      expect(await testPrisma.skill.count({ where: { user: { email: owner.email } } })).toBe(before);
+    });
+
+    it("still accepts a null description and a null or lowercase rank", async () => {
+      const res = await apiFetch<{ skill: Skill }>("/api/skills", {
+        method: "POST",
+        body: { skillName: "Nullable", description: null, rank: null },
+        cookie: owner.cookie,
+      });
+      expect(res.status).toBe(201);
+      expect(res.data.skill).toMatchObject({ description: null, rank: "B" });
+
+      const lower = await apiFetch<{ skill: Skill }>("/api/skills", { method: "POST", body: { skillName: "Lower", rank: "s" }, cookie: owner.cookie });
+      expect(lower.data.skill.rank).toBe("S");
+    });
+
     it("rolls back the skill and earlier goals when a goal write fails", async () => {
       const marker = `fail_${Date.now()}`;
       const skillName = `Rollback ${marker}`;
