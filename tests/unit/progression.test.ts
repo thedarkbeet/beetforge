@@ -6,6 +6,7 @@ import {
   computeProgress,
   GOALS_PER_LEVEL,
   goalsToReach,
+  progressFromTotals,
   rewardXpForRank,
   XP_BY_RANK,
 } from "../../src/entities/progression/rules";
@@ -40,25 +41,25 @@ describe("computeProgress at a constant rank", () => {
     it.each(cases)(`rank ${rank}: %i credits -> level %i, %i/4`, (credits, level, goalsInLevel) => {
       expect(computeProgress(goals(credits, rank))).toEqual({
         level,
-        credited: credits,
+        creditedGoals: credits,
         goalsInLevel,
         goalsPerLevel: 4,
-        totalXp: credits * XP_BY_RANK[rank],
+        totalSkillXp: credits * XP_BY_RANK[rank],
       });
     });
   }
 
   it("matches the pace table totals", () => {
-    expect(computeProgress(goals(16, "C")).totalXp).toBe(400);
-    expect(computeProgress(goals(36, "C")).totalXp).toBe(900);
-    expect(computeProgress(goals(16, "S")).totalXp).toBe(1600);
-    expect(computeProgress(goals(36, "S")).totalXp).toBe(3600);
+    expect(computeProgress(goals(16, "C")).totalSkillXp).toBe(400);
+    expect(computeProgress(goals(36, "C")).totalSkillXp).toBe(900);
+    expect(computeProgress(goals(16, "S")).totalSkillXp).toBe(1600);
+    expect(computeProgress(goals(36, "S")).totalSkillXp).toBe(3600);
   });
 
   it("gives every rank the same level for the same credits", () => {
     const levels = RANKS.map(rank => computeProgress(goals(3, rank)));
     expect(new Set(levels.map(p => p.level))).toEqual(new Set([1]));
-    expect(levels.map(p => p.totalXp)).toEqual([75, 150, 225, 300]);
+    expect(levels.map(p => p.totalSkillXp)).toEqual([75, 150, 225, 300]);
   });
 });
 
@@ -67,9 +68,9 @@ describe("computeProgress with mixed ranks", () => {
     const credited = [...goals(2, "C"), ...goals(1, "A"), ...goals(2, "S")];
     expect(computeProgress(credited)).toMatchObject({
       level: 2,
-      credited: 5,
+      creditedGoals: 5,
       goalsInLevel: 1,
-      totalXp: 25 * 2 + 75 + 100 * 2,
+      totalSkillXp: 25 * 2 + 75 + 100 * 2,
     });
   });
 
@@ -77,23 +78,23 @@ describe("computeProgress with mixed ranks", () => {
     const first3 = goals(3, "B");
     const fourth = { rewardXp: XP_BY_RANK.B }; // frozen at B before the rank change to S
 
-    expect(computeProgress(first3)).toMatchObject({ level: 1, goalsInLevel: 3, totalXp: 150 });
-    expect(computeProgress([...first3, fourth])).toMatchObject({ level: 2, goalsInLevel: 0, totalXp: 200 });
+    expect(computeProgress(first3)).toMatchObject({ level: 1, goalsInLevel: 3, totalSkillXp: 150 });
+    expect(computeProgress([...first3, fourth])).toMatchObject({ level: 2, goalsInLevel: 0, totalSkillXp: 200 });
     // Rank changed to S, fourth goal reopened.
-    expect(computeProgress(first3)).toMatchObject({ level: 1, goalsInLevel: 3, totalXp: 150 });
+    expect(computeProgress(first3)).toMatchObject({ level: 1, goalsInLevel: 3, totalSkillXp: 150 });
     // Completed again: the frozen 50 is restored, not 100.
-    expect(computeProgress([...first3, fourth])).toMatchObject({ level: 2, goalsInLevel: 0, totalXp: 200 });
+    expect(computeProgress([...first3, fourth])).toMatchObject({ level: 2, goalsInLevel: 0, totalSkillXp: 200 });
     // A new fifth goal earns the current S rate.
     const fifth = { rewardXp: XP_BY_RANK.S };
-    expect(computeProgress([...first3, fourth, fifth])).toMatchObject({ level: 2, goalsInLevel: 1, totalXp: 300 });
+    expect(computeProgress([...first3, fourth, fifth])).toMatchObject({ level: 2, goalsInLevel: 1, totalSkillXp: 300 });
   });
 });
 
 describe("reversal at a level boundary", () => {
   it("drops back one level when a credit is removed at the threshold", () => {
     const four = goals(4, "B");
-    expect(computeProgress(four)).toMatchObject({ level: 2, goalsInLevel: 0, totalXp: 200 });
-    expect(computeProgress(four.slice(0, 3))).toMatchObject({ level: 1, goalsInLevel: 3, totalXp: 150 });
+    expect(computeProgress(four)).toMatchObject({ level: 2, goalsInLevel: 0, totalSkillXp: 200 });
+    expect(computeProgress(four.slice(0, 3))).toMatchObject({ level: 1, goalsInLevel: 3, totalSkillXp: 150 });
   });
 
   it("is reversible at every threshold up to level 10", () => {
@@ -111,7 +112,7 @@ describe("input validation", () => {
   });
 
   it("accepts a zero reward", () => {
-    expect(computeProgress([{ rewardXp: 0 }])).toMatchObject({ credited: 1, totalXp: 0 });
+    expect(computeProgress([{ rewardXp: 0 }])).toMatchObject({ creditedGoals: 1, totalSkillXp: 0 });
   });
 });
 
@@ -127,5 +128,17 @@ describe("goalsToReach", () => {
 
   it.each([0, -1, 1.5])("rejects level %s", (level) => {
     expect(() => goalsToReach(level)).toThrow(RangeError);
+  });
+});
+
+describe("progressFromTotals", () => {
+  it("matches computeProgress for the same credited goals", () => {
+    const credited = [...goals(3, "C"), ...goals(2, "S")];
+    expect(progressFromTotals(5, 275)).toEqual(computeProgress(credited));
+    expect(progressFromTotals(0, 0)).toEqual(computeProgress([]));
+  });
+
+  it.each([[-1, 0], [1.5, 0], [0, -1], [1, Number.NaN]])("rejects totals (%s, %s)", (count, xp) => {
+    expect(() => progressFromTotals(count, xp)).toThrow(RangeError);
   });
 });

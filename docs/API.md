@@ -4,9 +4,9 @@
 
 ## 1. Current contract
 
-Reviewed on 2026-12-21 against the [route handlers](../src/app/api/), [dashboard](../src/app/app/page.tsx) and [API tests](../tests/api/) on local `dev` at `c161eaa`. This is a source review. Examples use illustrative IDs and timestamps.
+Reviewed on 2026-12-21 against the [route handlers](../src/app/api/), [dashboard](../src/app/app/page.tsx) and [API tests](../tests/api/) after BF-07. Examples use illustrative IDs and timestamps.
 
-**Today, PATCH toggles a goal even if the body says `false` or `true`.** Repeating it may undo the first write. Do not use the proposed archive, restore or edit payloads in section 2 against this handler. Even an archive request would toggle completion.
+**Goal PATCH takes an explicit desired state** (BF-07). It accepts exactly `{"isCompleted": boolean}` and rejects everything else with 400, including the former bodyless toggle and the archive, restore and edit payloads proposed in section 2.
 
 Use the same origin and the `/api` prefix shown below. Send JSON bodies with `Content-Type: application/json`. Replace path parameters such as `:skillId` with the saved ID. IDs are opaque strings. Timestamps in JSON are ISO 8601 strings.
 
@@ -36,12 +36,12 @@ Login sets the `session` cookie for 30 days with HttpOnly, SameSite=Lax, path `/
 
 All operations below require a valid session. Missing or invalid sessions return 401. A single-resource lookup returns 404 for a missing resource or another user's resource.
 
-| Method and path                   | Request body           | Success                       | Additional failures               |
-| --------------------------------- | ---------------------- | ----------------------------- | --------------------------------- |
-| `GET /api/skills`                 | None                   | 200 `{ skills: SkillRow[] }`  | None explicitly handled           |
-| `POST /api/skills`                | CreateSkill            | 201 `{ skill: CreatedSkill }` | 400 blank name or invalid rank    |
-| `POST /api/skills/:skillId/goals` | `{ goalName: string }` | 201 `{ goal: CreatedGoal }`   | 400 blank name, 404 missing skill |
-| `PATCH /api/goals/:goalId`        | Ignored                | 200 `{ goal: ToggledGoal }`   | 404 missing goal                  |
+| Method and path                   | Request body               | Success                       | Additional failures                                           |
+| --------------------------------- | -------------------------- | ----------------------------- | ------------------------------------------------------------- |
+| `GET /api/skills`                 | None                       | 200 `{ skills: SkillView[] }` | None explicitly handled                                       |
+| `POST /api/skills`                | CreateSkill                | 201 `{ skill: SkillView }`    | 400 blank name or invalid rank                                |
+| `POST /api/skills/:skillId/goals` | `{ goalName: string }`     | 201 `{ goal: CreatedGoal }`   | 400 blank name, 404 missing skill                             |
+| `PATCH /api/goals/:goalId`        | `{ isCompleted: boolean }` | 200 GoalResult                | 400 `INVALID_INPUT`, 404 `NOT_FOUND`, 409 `ARCHIVED_RESOURCE` |
 
 TypeScript notation below describes JSON over HTTP. These are documentation types. The server accepts some coerced values beyond the intended input types.
 
@@ -49,26 +49,34 @@ TypeScript notation below describes JSON over HTTP. These are documentation type
 type Rank = "S" | "A" | "B" | "C";
 type Credentials = { email: string; password: string };
 type CreateSkill = { skillName: string; description?: string | null; rank?: Rank };
-type CreatedSkill = {
+type GoalRow = { id: string; goalName: string; isCompleted: boolean };
+type GoalView = GoalRow & { skillId: string; completedAt: string | null; archivedAt: string | null };
+type Progress = {
+  level: number; // 1 + floor(creditedGoals / 4)
+  creditedGoals: number; // completed goals, including archived ones
+  goalsInLevel: number; // creditedGoals mod 4
+  goalsPerLevel: 4;
+  totalSkillXp: number; // sum of frozen rewards
+};
+type SkillView = {
   id: string;
   skillName: string;
   description: string | null;
   rank: Rank;
-  level: number;
-  currentXp: number;
-  nextLevelXp: number;
+  archivedAt: string | null;
   createdAt: string;
+  goals: GoalView[]; // [] in the create response
+  progress: Progress;
 };
-type GoalRow = { id: string; goalName: string; isCompleted: boolean };
-type SkillRow = CreatedSkill & { userId: string; updatedAt: string; goals: GoalRow[] };
 type CreatedGoal = GoalRow & { createdAt: string };
-type ToggledGoal = GoalRow & { skillId: string; updatedAt: string };
+type GoalResult = { goal: GoalView; progress: Progress; changed: boolean; xpDelta: number };
 ```
 
-- The list returns `{"skills":[]}` for a new account. Skills and nested goals are ordered by ascending creation time. There is no pagination or archive filter.
+- The list returns `{"skills":[]}` for a new account. Skills and nested goals are ordered by ascending creation time. There is no pagination or archive filter. `progress` is derived on every read from completed goals and their frozen rewards. The legacy `level`, `currentXp` and `nextLevelXp` columns are no longer returned.
 - Skill creation trims the name and description. A blank description becomes null. Omitted or null rank defaults to B in the handler. The schema default is C. The handler uppercases rank without trimming it.
 - The create response omits goals. The UI currently submits initial goals separately. Goal creation trims the name, always starts open and ignores an incoming completion flag. Malformed JSON on either create route is treated as missing input after authorization and resource checks.
-- PATCH changes only completion. It returns neither a new skill level nor a reward. The [dashboard](../src/app/app/page.tsx) calls it when checking a row and when creating a prechecked goal.
+- PATCH changes only completion. Ownership is checked through the parent skill, and a missing or foreign goal returns 404. Changes to one skill are serialized with a row lock. The first completion freezes the reward at the skill's current rank (C/B/A/S = 25/50/75/100). Reopening keeps it dormant, and completing again restores the same amount. `xpDelta` is the effect of this request. Repeating the current state returns `changed:false` and `xpDelta:0`. A failed write changes nothing and returns 500 `INTERNAL_ERROR`. An archived goal or skill returns 409, but nothing can archive yet (BF-10).
+- The [dashboard](../src/app/app/page.tsx) sends the desired state, renders the returned goal and `progress`, and reloads the list after a failed or uncertain request.
 
 ### Walkthrough using the current API
 
@@ -84,29 +92,33 @@ Use the returned `skill.id` in `POST /api/skills/:skillId/goals`.
 { "goalName": "Match a DNS response to its query" }
 ```
 
-Use the returned `goal.id` in a single bodyless `PATCH /api/goals/:goalId`. A successful response for an initially open goal looks like this.
+Use the returned `goal.id` in `PATCH /api/goals/:goalId` with `{"isCompleted":true}`. A successful response for the first completion in a B skill looks like this.
 
 ```json
 {
   "goal": {
     "id": "goal_1",
+    "skillId": "skill_1",
     "goalName": "Match a DNS response to its query",
     "isCompleted": true,
-    "updatedAt": "2026-12-21T20:05:00.000Z",
-    "skillId": "skill_1"
-  }
+    "completedAt": "2026-12-21T20:05:00.000Z",
+    "archivedAt": null
+  },
+  "progress": { "level": 1, "creditedGoals": 1, "goalsInLevel": 1, "goalsPerLevel": 4, "totalSkillXp": 50 },
+  "changed": true,
+  "xpDelta": 50
 }
 ```
 
-After an uncertain result, read `GET /api/skills` before taking another action. Repeating a POST can create a second record.
+The PATCH can be retried safely with the same body. After an uncertain result, read `GET /api/skills` before taking another action. Repeating a POST can create a second record.
 
 ### Current errors
 
-Explicit handler errors use a string, for example `{"error":"Goal not found"}`. Login and registration pages render `data.error`. Unexpected errors can return 500. The list, logout and session lookup handlers do not guarantee a JSON envelope for uncaught exceptions. Check HTTP status and content type before parsing an error response.
+Explicit handler errors use a string, for example `{"error":"Skill not found"}`. The goal PATCH also returns a stable `code` (and `field` for invalid input) from [api-errors](../src/lib/api-errors.ts), for example `{"error":"Goal not found","code":"NOT_FOUND"}`. Other handlers adopt codes as they change. Login and registration pages render `data.error`. Unexpected errors can return 500. The list, logout and session lookup handlers do not guarantee a JSON envelope for uncaught exceptions. Check HTTP status and content type before parsing an error response.
 
 ## 2. Proposed MVP contract
 
-**Design only.** These payloads and query filters require implementation. Keep authentication paths unchanged. The decisions in [Product](PRODUCT.md) govern behavior. Endpoint shapes, archive filters and optional reward policies below are proposals.
+**Design only, except where noted.** Completion via goal PATCH, `Progress`, `GoalView` and `GoalResult` are implemented (section 1). The remaining payloads and query filters require implementation. Keep authentication paths unchanged. The decisions in [Product](PRODUCT.md) govern behavior. Endpoint shapes, archive filters and optional reward policies below are proposals.
 
 ### Read and write operations
 

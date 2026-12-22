@@ -32,8 +32,8 @@ function printPreview(preview: BackfillPreview): void {
     legacy: `L${skill.legacy.level} ${skill.legacy.currentXp} XP`,
     completed: skill.completed,
     missing: skill.missingRewards,
-    before: `L${skill.before.level} ${skill.before.totalXp} XP`,
-    after: `L${skill.after.level} ${skill.after.totalXp} XP`,
+    before: `L${skill.before.level} ${skill.before.totalSkillXp} XP`,
+    after: `L${skill.after.level} ${skill.after.totalSkillXp} XP`,
   })));
 }
 

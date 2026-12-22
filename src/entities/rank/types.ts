@@ -1,3 +1,5 @@
+import type { SkillProgress } from "../progression/rules";
+
 export type Rank = "S" | "A" | "B" | "C";
 
 export type Goal = {
@@ -11,9 +13,8 @@ export type Skill = {
   skillName: string;
   description: string | null;
   rank: Rank;
-  level: number;
-  currentXp: number;
-  nextLevelXp: number;
+  /** Derived by the server from credited goals (BF-07). */
+  progress: SkillProgress;
   goals: Goal[];
 };
 

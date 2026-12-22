@@ -22,16 +22,17 @@ export type CreditedGoal = {
   rewardXp: number;
 };
 
+/** Matches the `Progress` DTO in docs/API.md. */
 export type SkillProgress = {
   /** 1 + floor(credited / GOALS_PER_LEVEL). */
   level: number;
   /** Number of credited goals. */
-  credited: number;
+  creditedGoals: number;
   /** Credited goals toward the next level: credited mod GOALS_PER_LEVEL. */
   goalsInLevel: number;
   goalsPerLevel: number;
   /** Sum of saved rewards. Never the current rate times the count. */
-  totalXp: number;
+  totalSkillXp: number;
 };
 
 export function rewardXpForRank(rank: Rank): number {
@@ -50,13 +51,25 @@ export function computeProgress(credited: readonly CreditedGoal[]): SkillProgres
     totalXp += goal.rewardXp;
   }
 
-  const count = credited.length;
+  return progressFromTotals(credited.length, totalXp);
+}
+
+/**
+ * Same result from aggregates: the number of credited goals and the sum of
+ * their saved rewards, e.g. from a grouped database query.
+ */
+export function progressFromTotals(creditedGoals: number, totalSkillXp: number): SkillProgress {
+  if (!Number.isSafeInteger(creditedGoals) || creditedGoals < 0)
+    throw new RangeError(`Invalid creditedGoals: ${creditedGoals}`);
+  if (!Number.isSafeInteger(totalSkillXp) || totalSkillXp < 0)
+    throw new RangeError(`Invalid totalSkillXp: ${totalSkillXp}`);
+
   return {
-    level: 1 + Math.floor(count / GOALS_PER_LEVEL),
-    credited: count,
-    goalsInLevel: count % GOALS_PER_LEVEL,
+    level: 1 + Math.floor(creditedGoals / GOALS_PER_LEVEL),
+    creditedGoals,
+    goalsInLevel: creditedGoals % GOALS_PER_LEVEL,
     goalsPerLevel: GOALS_PER_LEVEL,
-    totalXp,
+    totalSkillXp,
   };
 }
 

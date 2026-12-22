@@ -2,6 +2,7 @@ import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 import bcrypt from "bcrypt";
 
+import { XP_BY_RANK } from "../src/entities/progression/rules";
 import { PrismaClient, Rank } from "../src/generated/prisma/client";
 
 async function main() {
@@ -50,21 +51,18 @@ async function main() {
         skillName: "TypeScript",
         description: "Modern typed JavaScript development",
         rank: Rank.A,
-        level: 5,
-        currentXp: 450,
-        nextLevelXp: 500,
         goals: [
-          { goalName: "Master generics and utility types" },
+          { goalName: "Master generics and utility types", done: true },
           { goalName: "Learn advanced type inference patterns" },
+          { goalName: "Type a REST client end to end", done: true },
+          { goalName: "Write a type-level parser", done: true },
+          { goalName: "Migrate a project to strict mode", done: true },
         ],
       },
       {
         skillName: "React",
         description: "Building user interfaces with React",
         rank: Rank.B,
-        level: 3,
-        currentXp: 120,
-        nextLevelXp: 300,
         goals: [
           { goalName: "Build a custom hooks library" },
         ],
@@ -73,11 +71,8 @@ async function main() {
         skillName: "Node.js",
         description: "Server-side JavaScript runtime",
         rank: Rank.B,
-        level: 4,
-        currentXp: 280,
-        nextLevelXp: 400,
         goals: [
-          { goalName: "Implement REST API best practices" },
+          { goalName: "Implement REST API best practices", done: true },
           { goalName: "Learn streaming and buffers" },
         ],
       },
@@ -85,9 +80,6 @@ async function main() {
         skillName: "PostgreSQL",
         description: "Relational database management",
         rank: Rank.C,
-        level: 2,
-        currentXp: 80,
-        nextLevelXp: 200,
         goals: [
           { goalName: "Optimize complex queries with indexes" },
         ],
@@ -96,18 +88,12 @@ async function main() {
         skillName: "Docker",
         description: "Containerization and deployment",
         rank: Rank.C,
-        level: 1,
-        currentXp: 30,
-        nextLevelXp: 100,
         goals: [], // No goals yet
       },
       {
         skillName: "System Design",
         description: "Designing scalable distributed systems",
         rank: Rank.S,
-        level: 2,
-        currentXp: 150,
-        nextLevelXp: 250,
         goals: [
           { goalName: "Study microservices architecture patterns" },
         ],
@@ -125,10 +111,14 @@ async function main() {
           ...skillFields,
           userId: user.id,
           goals: {
-            create: goals.map(g => ({
+            // Completed goals carry the reward frozen at the skill's rank, so
+            // the dashboard derives consistent progress from them.
+            create: goals.map((g: { goalName: string; done?: boolean }) => ({
               goalName: g.goalName,
               userId: user.id,
-              isCompleted: false,
+              ...(g.done
+                ? { isCompleted: true, completedAt: new Date(), rewardRank: skillFields.rank, rewardXp: XP_BY_RANK[skillFields.rank] }
+                : { isCompleted: false }),
             })),
           },
         },

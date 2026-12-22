@@ -1,7 +1,19 @@
 import { NextResponse } from "next/server";
 
+import { progressFromTotals } from "@/src/entities/progression/rules";
 import { getCurrentUser } from "@/src/lib/auth/sessions";
 import { prisma } from "@/src/lib/prisma";
+import { goalViewSelect } from "@/src/server/goals/set-completion";
+import { progressBySkill } from "@/src/server/progress";
+
+const skillViewSelect = {
+  id: true,
+  skillName: true,
+  description: true,
+  rank: true,
+  archivedAt: true,
+  createdAt: true,
+} as const;
 
 export async function POST(req: Request) {
   try {
@@ -30,19 +42,11 @@ export async function POST(req: Request) {
         description: description || null,
         rank: rank as any,
       },
-      select: {
-        id: true,
-        skillName: true,
-        description: true,
-        rank: true,
-        level: true,
-        currentXp: true,
-        nextLevelXp: true,
-        createdAt: true,
-      },
+      select: skillViewSelect,
     });
 
-    return NextResponse.json({ skill }, { status: 201 });
+    // A new skill has no goals yet, so its progress is the initial state.
+    return NextResponse.json({ skill: { ...skill, goals: [], progress: progressFromTotals(0, 0) } }, { status: 201 });
   }
   catch {
     return NextResponse.json({ error: "error creating skill" }, { status: 500 });
@@ -58,17 +62,18 @@ export async function GET() {
   const skills = await prisma.skill.findMany({
     where: { userId: user.id },
     orderBy: { createdAt: "asc" },
-    include: {
+    select: {
+      ...skillViewSelect,
       goals: {
         orderBy: { createdAt: "asc" },
-        select: {
-          id: true,
-          goalName: true,
-          isCompleted: true,
-        },
+        select: goalViewSelect,
       },
     },
   });
 
-  return NextResponse.json({ skills }, { status: 200 });
+  // Progress covers every credited goal, independent of the listed rows.
+  const progress = await progressBySkill(prisma, skills.map(skill => skill.id));
+  return NextResponse.json({
+    skills: skills.map(skill => ({ ...skill, progress: progress.get(skill.id)! })),
+  }, { status: 200 });
 }

@@ -1,44 +1,41 @@
 import { NextResponse } from "next/server";
 
+import { apiError } from "@/src/lib/api-errors";
 import { getCurrentUser } from "@/src/lib/auth/sessions";
-import { prisma } from "@/src/lib/prisma";
+import { setGoalCompletion } from "@/src/server/goals/set-completion";
+
+/** Accepts exactly `{"isCompleted": boolean}`. Anything else is ambiguous. */
+function parseCompletion(body: unknown): boolean | null {
+  if (typeof body !== "object" || body === null || Array.isArray(body))
+    return null;
+  const keys = Object.keys(body);
+  const value = (body as { isCompleted?: unknown }).isCompleted;
+  return keys.length === 1 && keys[0] === "isCompleted" && typeof value === "boolean" ? value : null;
+}
 
 export async function PATCH(
-  _req: Request,
+  req: Request,
   ctx: { params: Promise<{ goalId: string }> },
 ) {
   try {
     const user = await getCurrentUser();
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    if (!user)
+      return apiError("UNAUTHORIZED", "Unauthorized");
 
     const { goalId } = await ctx.params;
+    const isCompleted = parseCompletion(await req.json().catch(() => null));
+    if (isCompleted === null)
+      return apiError("INVALID_INPUT", "Send exactly {\"isCompleted\": true} or {\"isCompleted\": false}", "isCompleted");
 
-    const existingGoal = await prisma.goal.findFirst({
-      where: { id: goalId, userId: user.id },
-      select: { id: true, isCompleted: true },
-    });
+    const outcome = await setGoalCompletion(user.id, goalId, isCompleted);
+    if (outcome.status === "not_found")
+      return apiError("NOT_FOUND", "Goal not found");
+    if (outcome.status === "archived")
+      return apiError("ARCHIVED_RESOURCE", "Restore the goal or its skill before changing it");
 
-    if (!existingGoal) {
-      return NextResponse.json({ error: "Goal not found" }, { status: 404 });
-    }
-
-    const goal = await prisma.goal.update({
-      where: { id: existingGoal.id },
-      data: { isCompleted: !existingGoal.isCompleted },
-      select: {
-        id: true,
-        goalName: true,
-        isCompleted: true,
-        updatedAt: true,
-        skillId: true,
-      },
-    });
-
-    return NextResponse.json({ goal }, { status: 200 });
+    return NextResponse.json(outcome.result, { status: 200 });
   }
   catch {
-    return NextResponse.json({ error: "server error" }, { status: 500 });
+    return apiError("INTERNAL_ERROR", "server error");
   }
 }

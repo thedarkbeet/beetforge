@@ -4,7 +4,7 @@
 
 ## What is in the repository
 
-Reviewed against [schema.prisma](../prisma/schema.prisma) and the four committed [migrations](../prisma/migrations/) on 2026-12-21. No deployed database was inspected. The second diagram is the target model: BF-05 added its columns, but no handler reads or writes them yet and `Goal.userId` remains.
+Reviewed against [schema.prisma](../prisma/schema.prisma) and the four committed [migrations](../prisma/migrations/) on 2026-12-21. No deployed database was inspected. The second diagram is the target model: BF-05 added its columns and BF-07 writes `completedAt` and rewards. Archive columns are not written yet, and `Goal.userId` remains.
 
 ### Current relationships
 
@@ -50,12 +50,13 @@ erDiagram
 
 The diagrams show selected fields. Prisma generates CUID strings for primary keys. Every model has `createdAt`. User, Skill and Goal also have `updatedAt`. The optional skill description is nullable. Rank is one of S, A, B or C. The database default is C. The skill creation handler currently falls back to B when the rank is omitted. The form requires a rank. Agree on one fallback before adding another writer.
 
-| Migration                                 | Persistent guarantees                                                                                                           |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `20260121182648_init`                     | Unique user email.                                                                                                              |
-| `20260123001609_sessions`                 | Unique session token hash and a required user reference.                                                                        |
-| `20260202004112_skills_goals`             | Rank enum, skills, goals, ownership references and indexes, including the session lookup indexes.                               |
-| `20261222032853_goal_rewards_and_archive` | Additive and nullable only: `Skill.archivedAt`, `Goal.completedAt`, `rewardRank`, `rewardXp`, `archivedAt`. No constraints yet. |
+| Migration                                 | Persistent guarantees                                                                                                                                                    |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `20260121182648_init`                     | Unique user email.                                                                                                                                                       |
+| `20260123001609_sessions`                 | Unique session token hash and a required user reference.                                                                                                                 |
+| `20260202004112_skills_goals`             | Rank enum, skills, goals, ownership references and indexes, including the session lookup indexes.                                                                        |
+| `20261222032853_goal_rewards_and_archive` | Additive and nullable only: `Skill.archivedAt`, `Goal.completedAt`, `rewardRank`, `rewardXp`, `archivedAt`. No constraints yet.                                          |
+| `20261222120000_goal_reward_constraints`  | Backfills missing rewards (BF-05 policy), then CHECK constraints: paired reward fields, positive XP, a reward on every completed goal, null `completedAt` on open goals. |
 
 All four current foreign keys cascade on physical deletion. Deleting a user removes sessions, skills and goals. Deleting a skill removes its goals. Adding an archive timestamp alone does not protect rows from a SQL DELETE.
 
@@ -168,7 +169,7 @@ pnpm db:backfill-rewards           # read-only preview
 pnpm db:backfill-rewards --apply   # requires approval and a backup
 ```
 
-**Rollout order.** The current toggle still creates completed goals without a reward, so the backfill must run again after BF-07 stops that, before reads switch. CHECK constraints (paired reward fields, positive XP, a reward on every completed row, null `completedAt` on open rows) ship with BF-07 in a later migration, after the backfill. The seed script is updated with BF-07 as well.
+**Rollout (BF-07).** The constraints migration runs the same backfill as SQL before adding the constraints, so they cannot be applied to unrewarded completions. A partial reward pair makes it fail for manual review. Run `pnpm db:backfill-rewards` first to preview the effect. Deploy the BF-07 code together with the migration: old code completes goals without a reward, which the constraints reject. Its [rollback](../prisma/rollback/20261222120000_goal_reward_constraints.down.sql) drops only the constraints and requires rolling the code back first. Reads now derive progress in [progress.ts](../src/server/progress.ts). The seed creates completed goals with frozen rewards instead of legacy values.
 
 **Rollback.** Old code ignores the new columns, so code can roll back without a schema change. The [rollback script](../prisma/rollback/20261222032853_goal_rewards_and_archive.down.sql) drops only the added columns and the migration record. It discards frozen rewards and archive states. Run it manually, with approval and a backup.
 
