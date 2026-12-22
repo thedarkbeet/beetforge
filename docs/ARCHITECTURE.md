@@ -25,7 +25,7 @@ The first two sections below describe the local `dev` source at `c161eaa` on 202
 
 **Load.** The dashboard fetches `GET /api/skills` on mount. The handler scopes the query to the authenticated user and includes nested goals. The dashboard stores the result once and derives `selectedSkill` from `selectedSkillId`. Keep this pattern so an updated list cannot leave an independent selection object stale.
 
-**Create.** The modal requires a name, description, rank and at least one goal. The API permits a skill without goals. The modal clears its inputs and closes immediately after calling `onAddSkill`. The page creates the skill, posts each goal separately and issues an extra PATCH for each prechecked goal. A failed goal request can leave a partially saved skill. Retrying the entire form can create a duplicate.
+**Create.** The modal requires a name, description, rank and at least one goal. The API permits a skill without goals. The page sends the skill and its goals in one `POST /api/skills`; [create-skill](../src/server/skills/create-skill.ts) validates the whole draft, then saves it in one nested write (BF-08). The modal stays open with its draft until the save is confirmed. A rejected field, such as `goals[1].goalName`, is mapped back to its input, marked `aria-invalid` and focused. A lost response is reconciled with `GET /api/skills` before the error is shown and again before the next create, so an unchanged resubmission is not saved twice. `TasksTable` adds a goal to the selected skill through `POST /api/skills/:skillId/goals` with the same reconciliation, keeping the typed name on failure.
 
 **Complete.** A checkbox calls `toggleGoal`. The page sends a bodyless PATCH and tracks the goal ID while waiting. The handler finds a goal owned by the user and writes the inverse of its current flag. The page updates that flag in local state. A repeated request can undo the first one. There is no archive state or XP calculation in this path.
 
@@ -38,9 +38,10 @@ Add these files only as their use cases are implemented. Keep simple reads in ro
 | `src/app/app/use-dashboard.ts`       | Dashboard requests, pending state, error recovery and refreshing stale data when the page becomes unwieldy | XP calculations and database access                              |
 | `src/app/api/**/route.ts`            | Session lookup, runtime input validation, HTTP status and response mapping                                 | Level formulas and multi-step write orchestration                |
 | `src/server/goals/set-completion.ts` | Implemented (BF-07). Ownership checks, skill row lock, explicit completion state, frozen reward and result | React state and HTTP response objects                            |
+| `src/server/goals/new-goal.ts`       | Implemented (BF-08). NewGoal validation shared by both create routes                                       | Database access                                                  |
 | `src/server/progress.ts`             | Implemented (BF-07). One grouped query from completed goals to derived progress per skill                  | Legacy stored level and XP fields                                |
 | `src/server/goals/archive-goal.ts`   | Archive transition under the same skill concurrency rules                                                  | Physical deletion and automatic reversal of credit               |
-| `src/server/skills/create-skill.ts`  | Validate relationships and save the skill plus initial goals together                                      | Dialog state and separate browser requests for each initial goal |
+| `src/server/skills/create-skill.ts`  | Implemented (BF-08). Validate the whole draft and save the skill plus initial goals together               | Dialog state and separate browser requests for each initial goal |
 | `src/entities/progression/rules.ts`  | Implemented (BF-06). Pure functions from credited goals and their saved rewards to level, bar and XP       | Prisma, cookies, network calls and UI color tokens               |
 
 Use plain TypeScript functions. Call Prisma from the server operation that owns the transaction. Pass its transaction client to any helper that writes related records. A separate repository interface adds little while there is one persistence implementation.
@@ -92,11 +93,11 @@ For example, four completed goals put a skill at level 2. Archiving one leaves t
 
 Treat archiving and reopening as separate commands. Archive a skill through its parent flag and preserve child archive states on restoration. Never use cascading deletion for this action. See the [database proposal](DATABASE.md) for historical data handling. Keep the MVP free of a global XP counter.
 
-## Proposed skill creation flow
+## Skill creation flow
 
-Submit the skill draft and initial goals in one request. Validate the complete draft before writing. Save the parent, its goals and any agreed initial credit in one transaction. Return the saved skill with server-generated IDs. Keep the existing single-goal endpoint for later additions.
+Implemented in BF-08 (see **Create** above). Submit the skill draft and initial goals in one request. Validate the complete draft before writing. Save the parent, its goals and any agreed initial credit in one transaction. Return the saved skill with server-generated IDs. Keep the existing single-goal endpoint for later additions.
 
-Keep the form open and preserve inputs on failure. Close it only after confirmation. If the server committed but the browser lost the response, reconcile before retrying. Use a stable request identifier for automatic retries of creation. A transaction prevents partial writes but cannot identify a repeated create request by itself.
+Keep the form open and preserve inputs on failure. Close it only after confirmation. If the server committed but the browser lost the response, reconcile before retrying. Use a stable request identifier if creation is ever retried automatically; the dashboard does not retry creates. A transaction prevents partial writes but cannot identify a repeated create request by itself.
 
 ## Conventions and dependency choices
 

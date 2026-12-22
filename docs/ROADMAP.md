@@ -2,19 +2,19 @@
 
 [Contributor guide](../AGENTS.md) · [Product and MVP](PRODUCT.md) · [Architecture](ARCHITECTURE.md)
 
-**Next task: BF-08.** Save a skill with its initial goals atomically and allow adding goals on a later visit. The first product milestone is a private MVP for two separate accounts. A user should be able to return after a week, find the next goal and trust the progress they see.
+**Next task: BF-09.** Edit skill names, descriptions and ranks so that only future awards use the new rank. The first product milestone is a private MVP for two separate accounts. A user should be able to return after a week, find the next goal and trust the progress they see.
 
 ## Baseline
 
 Development started in January 2026 and resumed in December. Reviewed on 2026-12-21 against local `dev` at `c161eaa` plus working-tree changes. The [manifest](../package.json) says 0.1.0. All later version numbers below are planning labels. No release, deadline or deployment is implied.
 
-| Area         | Evidence in the checkout                                                                                                                    | Remaining work                                                                                                                          |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Environment  | Next.js, TypeScript, Docker Compose, PostgreSQL and three Prisma migrations exist. The working tree pairs Prisma CLI 8 RC with v7 packages. | Prove installation and launch on a clean checkout.                                                                                      |
-| Accounts     | Registration, login, logout, session lookup and page redirects exist.                                                                       | Verify expiry, revocation and cross-account behavior across the full workflow.                                                          |
-| Dashboard    | Responsive skill and goal panels support selection and initial creation. The API can add a goal later.                                      | Expose later additions in the UI, recover failed saves and replace [character placeholders](../src/components/character/character.tsx). |
-| Progress     | Explicit completion freezes rewards and the [API](API.md) derives skill progress (BF-07).                                                   | Archive and restore, rank edits and the character summary.                                                                              |
-| Verification | Vitest API suites, GitHub Actions, ESLint and Husky exist.                                                                                  | Establish a passing baseline. Add independent rule tests and release evidence.                                                          |
+| Area         | Evidence in the checkout                                                                                                                    | Remaining work                                                                 |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Environment  | Next.js, TypeScript, Docker Compose, PostgreSQL and three Prisma migrations exist. The working tree pairs Prisma CLI 8 RC with v7 packages. | Prove installation and launch on a clean checkout.                             |
+| Accounts     | Registration, login, logout, session lookup and page redirects exist.                                                                       | Verify expiry, revocation and cross-account behavior across the full workflow. |
+| Dashboard    | Responsive skill and goal panels support selection, atomic creation with initial goals and adding a goal later (BF-08).                     | Replace [character placeholders](../src/components/character/character.tsx).   |
+| Progress     | Explicit completion freezes rewards and the [API](API.md) derives skill progress (BF-07).                                                   | Archive and restore, rank edits and the character summary.                     |
+| Verification | Vitest API suites, GitHub Actions, ESLint and Husky exist.                                                                                  | Establish a passing baseline. Add independent rule tests and release evidence. |
 
 ## How to use this plan
 
@@ -48,7 +48,9 @@ Development started in January 2026 and resumed in December. Reviewed on 2026-12
 
 ## 0.3.0 — Finish the daily workflow
 
-- [ ] **BF-08 · P1 · Save and resume** — After BF-07, save the skill and initial goals atomically. Keep the form open with its draft on failure. Identify the invalid goal and reconcile a lost response before retrying. Allow adding a goal to an existing skill on a later visit.
+- [x] **BF-08 · P1 · Save and resume** — After BF-07, save the skill and initial goals atomically. Keep the form open with its draft on failure. Identify the invalid goal and reconcile a lost response before retrying. Allow adding a goal to an existing skill on a later visit.
+  - 2026-12-22: `POST /api/skills` accepts `goals` and saves the draft in one nested write through [create-skill](../src/server/skills/create-skill.ts); goals keep draft order. Both create routes share [NewGoal validation](../src/server/goals/new-goal.ts), reject `isCompleted` and unknown fields with 400 `INVALID_INPUT` and name the `field` (previously the goal route ignored `isCompleted`). The add-skill modal closes only after a confirmed save, highlights and focuses the rejected input and uses a counter instead of `Date.now()` for draft goal IDs. The dashboard reconciles a lost create response with `GET /api/skills` before reporting it and before the next create. `TasksTable` adds a goal to the selected skill. API tests cover draft order, seven invalid-draft shapes with nothing stored, a forced third-goal insert failure that rolls back the skill and earlier goals followed by a single-skill retry, and rejected `isCompleted` on the goal route. `pnpm lint`, `pnpm typecheck`, `pnpm build` and `pnpm test` (136/136) pass.
+  - 2026-12-22 browser check (headless Chrome against `next dev` on the test database, fresh account, 13/13): a server-rejected `goals[1].goalName` keeps the dialog and draft and focuses goal 2 with nothing stored; a lost response with the server unreachable keeps the draft, and resubmitting reconciles to one skill with one POST; a lost response with the server reachable closes the form with one skill; after reload a goal added to the existing skill persists and a failed addition keeps the typed name. No browser errors. The test account was removed afterwards.
 - [ ] **BF-09 · P1 · Edit skills and goals** — After BF-07, support renaming, description edits and rank changes. Explain rank difficulty in the selector. Changing rank affects future awards only. Verify past rewards after reload.
 - [ ] **BF-10 · P1 · Archive and restore** — After BF-07, archive goals individually and restore an archived skill with prior child visibility intact. Preserve earned credit, reject edits under an archived parent and explain the effect before archiving. Do not use physical deletion for routine removal.
 - [ ] **BF-11 · P1 · Character and feedback** — After BF-08, BF-09 and BF-10, replace sample values with the signed-in account's summary. Show goals toward the next skill level and earned XP separately. Show loading, empty and failure states. Verify changes on mobile and with a keyboard.
@@ -64,17 +66,17 @@ Development started in January 2026 and resumed in December. Reviewed on 2026-12
 
 These rows correspond to the nine [product scenarios](PRODUCT.md#acceptance-scenarios). Initially all are unverified. Replace each status with a result and evidence when exercised.
 
-| Scenario               | Evidence required                                                                 | Status  |
-| ---------------------- | --------------------------------------------------------------------------------- | ------- |
-| First visit            | BF-08, BF-11 — new account saves a first goal without fictional progress          | Pending |
-| Return visit           | BF-08 — sign back in, find prior goals and add one to the same skill              | Pending |
-| Complete a goal        | BF-07 — repeated request yields one persisted award                               | Pending |
-| Reach a level          | BF-06, BF-07 — fourth credit raises the level without changing a second skill     | Pending |
-| Read the dashboard     | BF-11 — account totals and rank explanation match stored work                     | Pending |
-| Correct a mistake      | BF-07 — reopening reverses the correct award without repeat credit                | Pending |
-| Manage entries         | BF-09, BF-10 — edits preserve old XP and restore preserves archive state          | Pending |
-| Recover a partial save | BF-08 — invalid child leaves no partial draft in storage, retry creates one skill | Pending |
-| Switch accounts        | BF-12 — second account cannot see or modify the first account's records           | Pending |
+| Scenario               | Evidence required                                                                 | Status                                                  |
+| ---------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| First visit            | BF-08, BF-11 — new account saves a first goal without fictional progress          | Pending                                                 |
+| Return visit           | BF-08 — sign back in, find prior goals and add one to the same skill              | Pending                                                 |
+| Complete a goal        | BF-07 — repeated request yields one persisted award                               | Pending                                                 |
+| Reach a level          | BF-06, BF-07 — fourth credit raises the level without changing a second skill     | Pending                                                 |
+| Read the dashboard     | BF-11 — account totals and rank explanation match stored work                     | Pending                                                 |
+| Correct a mistake      | BF-07 — reopening reverses the correct award without repeat credit                | Pending                                                 |
+| Manage entries         | BF-09, BF-10 — edits preserve old XP and restore preserves archive state          | Pending                                                 |
+| Recover a partial save | BF-08 — invalid child leaves no partial draft in storage, retry creates one skill | Verified 2026-12-22 (BF-08 API tests and browser check) |
+| Switch accounts        | BF-12 — second account cannot see or modify the first account's records           | Pending                                                 |
 
 **Release boundary:** A private MVP can be evaluated locally. Before exposing the service publicly, complete the environment-specific security checks including SEC-08, verify backup restoration, monitoring and rollback, and document deployment. Treat unresolved privacy or data-loss risks as blockers for any environment they affect.
 

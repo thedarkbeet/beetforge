@@ -1,4 +1,4 @@
-import type { NewSkill, Skill } from "@/src/entities/rank/types";
+import type { NewSkill, SaveResult, Skill } from "@/src/entities/rank/types";
 
 import { cn } from "@/src/lib/utils";
 
@@ -6,7 +6,7 @@ import AddSkillModal from "../add-skill-modal/add-skill-modal";
 import ProgressBar from "../progress-bar/progress-bar";
 import RankBadge from "../rank-badge/rank-badge";
 
-function SkillsTable({ skills, selectedSkillId, setSelectedSkillId, onAddSkill }: { skills: Skill[]; selectedSkillId: string | null; setSelectedSkillId: (id: string | null) => void; onAddSkill: (skill: NewSkill) => void }) {
+function SkillsTable({ skills, selectedSkillId, setSelectedSkillId, onAddSkill }: { skills: Skill[]; selectedSkillId: string | null; setSelectedSkillId: (id: string | null) => void; onAddSkill: (skill: NewSkill) => Promise<SaveResult> }) {
   return (
     <section aria-labelledby="skills-heading" className="flex min-w-0 flex-col gap-3 border-2 border-input bg-card p-3 shadow-panel sm:p-4">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-input pb-3">

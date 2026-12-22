@@ -1,55 +1,28 @@
 import { NextResponse } from "next/server";
 
-import { progressFromTotals } from "@/src/entities/progression/rules";
+import { apiError } from "@/src/lib/api-errors";
 import { getCurrentUser } from "@/src/lib/auth/sessions";
 import { prisma } from "@/src/lib/prisma";
 import { goalViewSelect } from "@/src/server/goals/set-completion";
 import { progressBySkill } from "@/src/server/progress";
+import { createSkillWithGoals, parseCreateSkill, skillViewSelect } from "@/src/server/skills/create-skill";
 
-const skillViewSelect = {
-  id: true,
-  skillName: true,
-  description: true,
-  rank: true,
-  archivedAt: true,
-  createdAt: true,
-} as const;
-
+/** Creates a skill with optional initial goals atomically (BF-08). */
 export async function POST(req: Request) {
   try {
     const user = await getCurrentUser();
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    if (!user)
+      return apiError("UNAUTHORIZED", "Unauthorized");
 
-    const body = await req.json().catch(() => null);
-    const skillName = String(body?.skillName ?? "").trim();
-    const description = body?.description != null ? String(body.description).trim() : null;
-    const rank = String(body?.rank ?? "B").toUpperCase();
+    const parsed = parseCreateSkill(await req.json().catch(() => null));
+    if (!parsed.ok)
+      return apiError("INVALID_INPUT", parsed.error, parsed.field);
 
-    if (!skillName) {
-      return NextResponse.json({ error: "Skill name is required" }, { status: 400 });
-    }
-
-    if (!["S", "A", "B", "C"].includes(rank)) {
-      return NextResponse.json({ error: "Invalid rank" }, { status: 400 });
-    }
-
-    const skill = await prisma.skill.create({
-      data: {
-        userId: user.id,
-        skillName,
-        description: description || null,
-        rank: rank as any,
-      },
-      select: skillViewSelect,
-    });
-
-    // A new skill has no goals yet, so its progress is the initial state.
-    return NextResponse.json({ skill: { ...skill, goals: [], progress: progressFromTotals(0, 0) } }, { status: 201 });
+    const skill = await createSkillWithGoals(user.id, parsed.value);
+    return NextResponse.json({ skill }, { status: 201 });
   }
   catch {
-    return NextResponse.json({ error: "error creating skill" }, { status: 500 });
+    return apiError("INTERNAL_ERROR", "error creating skill");
   }
 }
 
