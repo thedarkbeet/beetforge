@@ -1,18 +1,23 @@
-name: Lint
+name: Lint and typecheck
 
 on:
   pull_request:
-    branches:
-      - main
+    branches: [main, dev]
+  push:
+    branches: [main, dev]
 
 jobs:
-  build:
+  checks:
+    name: Lint and typecheck
     runs-on: ubuntu-latest
+    # Placeholders only: `pnpm install` runs `prisma generate`, whose config
+    # reads these variables. Nothing here connects to a database.
     env:
       DATABASE_URL: postgresql://user:pass@localhost:5432/db?schema=public
       DIRECT_URL: postgresql://user:pass@localhost:5432/db?schema=public
     steps:
       - uses: actions/checkout@v5
+
       - name: Install pnpm
         uses: pnpm/action-setup@v4
 
@@ -20,5 +25,14 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22.x
-      - run: pnpm i
-      - run: pnpm lint
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      # Application and test type checks (tsconfig.json and tsconfig.test.json).
+      - name: Typecheck
+        run: pnpm typecheck
