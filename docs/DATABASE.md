@@ -4,7 +4,7 @@
 
 ## What is in the repository
 
-Reviewed against [schema.prisma](../prisma/schema.prisma) and the four committed [migrations](../prisma/migrations/) on 2026-12-21. No deployed database was inspected. The second diagram is the target model: BF-05 added its columns and BF-07 writes `completedAt` and rewards. Archive columns are not written yet, and `Goal.userId` remains.
+Reviewed against [schema.prisma](../prisma/schema.prisma) and the committed [migrations](../prisma/migrations/) on 2026-12-21; the BF-15 throttle table was added on 2026-12-22. No deployed database was inspected. The second diagram is the target model: BF-05 added its columns and BF-07 writes `completedAt` and rewards. Archive columns are not written yet, and `Goal.userId` remains.
 
 ### Current relationships
 
@@ -57,6 +57,9 @@ The diagrams show selected fields. Prisma generates CUID strings for primary key
 | `20260202004112_skills_goals`             | Rank enum, skills, goals, ownership references and indexes, including the session lookup indexes.                                                                        |
 | `20261222032853_goal_rewards_and_archive` | Additive and nullable only: `Skill.archivedAt`, `Goal.completedAt`, `rewardRank`, `rewardXp`, `archivedAt`. No constraints yet.                                          |
 | `20261222120000_goal_reward_constraints`  | Backfills missing rewards (BF-05 policy), then CHECK constraints: paired reward fields, positive XP, a reward on every completed goal, null `completedAt` on open goals. |
+| `20261222180000_auth_throttle`            | Additive: the `AuthThrottle` table (BF-15) with `key` as primary key, `windowStart`, `count` and an index on `windowStart`. No relation to users.                        |
+
+**AuthThrottle (BF-15).** One row per throttle counter, keyed by action, signal and a SHA-256 digest of the normalized email or client IP (`login:email:<hex>`), so no address is stored. [throttle.ts](../src/server/auth/throttle.ts) increments a counter with one atomic `INSERT … ON CONFLICT DO UPDATE` that restarts an expired window, and deletes rows older than the longest window (one hour) on each attempt. The table holds nothing worth backing up. Its [rollback](../prisma/rollback/20261222180000_auth_throttle.down.sql) drops it and the migration record; roll the application back first.
 
 All four current foreign keys cascade on physical deletion. Deleting a user removes sessions, skills and goals. Deleting a skill removes its goals. Adding an archive timestamp alone does not protect rows from a SQL DELETE.
 

@@ -40,12 +40,12 @@ Existing longer values stay readable and editable: a PATCH checks only the field
 
 ### Authentication
 
-| Method and path           | Body        | Success                                  | Expected failures                                                               |
-| ------------------------- | ----------- | ---------------------------------------- | ------------------------------------------------------------------------------- |
-| `POST /api/auth/register` | Credentials | 201 `{ user: { id, email, createdAt } }` | 400 invalid body, missing email or short password, 409 email already registered |
-| `POST /api/auth/login`    | Credentials | 200 `{"ok":true}` and a session cookie   | 400 invalid body or missing credentials, 401 incorrect credentials              |
-| `GET /api/auth/me`        | None        | 200 `{ user: { id, email } }`            | 401 absent, expired or invalid session                                          |
-| `POST /api/auth/logout`   | None        | 200 `{"ok":true}` even without a cookie  | No session required                                                             |
+| Method and path           | Body        | Success                                  | Expected failures                                                                                   |
+| ------------------------- | ----------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `POST /api/auth/register` | Credentials | 201 `{ user: { id, email, createdAt } }` | 400 invalid body, missing email or short password, 409 email already registered, 429 `RATE_LIMITED` |
+| `POST /api/auth/login`    | Credentials | 200 `{"ok":true}` and a session cookie   | 400 invalid body or missing credentials, 401 incorrect credentials, 429 `RATE_LIMITED`              |
+| `GET /api/auth/me`        | None        | 200 `{ user: { id, email } }`            | 401 absent, expired or invalid session                                                              |
+| `POST /api/auth/logout`   | None        | 200 `{"ok":true}` even without a cookie  | No session required                                                                                 |
 
 Example credentials for a disposable test account
 
@@ -57,6 +57,17 @@ Example credentials for a disposable test account
 ```
 
 Registration does not log the user in. Both handlers trim and lowercase email. Registration checks that the normalized email is nonempty and the password has at least eight characters. The handler does not check email syntax. Both handlers require a JSON object whose `email` and `password` are strings. Malformed JSON, another body shape or another type returns 400 without a session (BF-12). Concurrent registrations of the same email create one account: one request returns 201 and the others 409.
+
+#### Authentication throttling
+
+BF-15 (SEC-05), limits agreed on 2026-12-22. Each counter has a fixed window opened by its first attempt; when the window has passed the count starts again, so there is no permanent lockout. Counters are shared by all instances through the `AuthThrottle` table ([throttle.ts](../src/server/auth/throttle.ts)).
+
+| Action       | Per normalized email | Per client IP     | What counts                                                                                                  |
+| ------------ | -------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------ |
+| Login        | 10 per 15 minutes    | 30 per 15 minutes | Failed attempts. A successful login clears the email counter and takes its attempt back from the IP counter. |
+| Registration | 5 per hour           | 10 per hour       | Every attempt with a valid body, duplicates included.                                                        |
+
+An attempt is counted before the account lookup and bcrypt, atomically, so concurrent requests cannot pass the limit together. Over a limit the response is 429 `{"error":"Too many attempts. Try again in N minutes.","code":"RATE_LIMITED"}` with `Retry-After` in seconds until the longest affected window ends; no session is issued and no account is created, also for correct credentials. A body rejected with 400 is not counted. The client IP is the first `X-Forwarded-For` entry, which Vercel overwrites with the connecting address; without it `X-Real-IP`, then one shared `unknown` bucket. The login and registration forms show the `error` text.
 
 Login sets the `session` cookie for 30 days with HttpOnly, SameSite=Lax, path `/` and Secure in production. Same-origin browser requests use the cookie automatically. Non-browser test clients must retain it between requests. Logout removes the matching session and expires the cookie when present. Other sessions of the same account stay valid. A session is expired once its deadline is reached. A protected request with an unknown or expired session returns 401, expires the cookie in that response and deletes an expired record, so the [proxy](../src/proxy.ts) no longer redirects the browser from `/login` to a dashboard it cannot load. On a 401 the dashboard navigates to `/login`. See [session implementation](../src/lib/auth/sessions.ts).
 
@@ -292,6 +303,7 @@ Keep `error` as a human-readable string for existing forms. Add a stable `code` 
 | 409    | EMAIL_IN_USE           | Handle an existing registration.                                                            |
 | 413    | PAYLOAD_TOO_LARGE      | Implemented (BF-16). Shorten the request.                                                   |
 | 415    | UNSUPPORTED_MEDIA_TYPE | Implemented (BF-14). Send the body as `application/json`.                                   |
+| 429    | RATE_LIMITED           | Implemented (BF-15) for login and registration. Wait for `Retry-After` seconds.             |
 | 500    | INTERNAL_ERROR         | Preserve the draft, show a generic error and reconcile before retrying.                     |
 
 ### Compatibility and verification
