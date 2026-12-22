@@ -91,6 +91,22 @@ These rows correspond to the nine [product scenarios](PRODUCT.md#acceptance-scen
 
 **Release boundary:** A private MVP can be evaluated locally. Before exposing the service publicly, complete the environment-specific security checks including SEC-08, verify backup restoration, monitoring and rollback, and document deployment. Treat unresolved privacy or data-loss risks as blockers for any environment they affect.
 
+## 0.4.1 — Public hardening
+
+The MVP passed BF-13 and runs publicly at `beetforge.thebeet.dev` (Vercel, Supabase). Agreed on 2026-12-22 after PR #37: close the release boundary above before the pilot. Read-only production check on 2026-12-22: HTTPS with HSTS, HTTP redirects to HTTPS, `/api/*` sends `Cache-Control: private, no-store`; no CSP, `X-Frame-Options`, `X-Content-Type-Options` or `Referrer-Policy`. BF-14, BF-16, BF-17, BF-21 and BF-22 need no product decision. BF-15 needs agreed limits. BF-18 to BF-20 need the owner's approval or access.
+
+- [ ] **BF-14 · P0 · Request integrity (SEC-03)** — Reject POST and PATCH requests whose `Origin` is not a trusted application origin configured per environment, and requests carrying a body without `Content-Type: application/json`, before any handler runs. Proposed errors: 403 and 415 with stable codes. Update the client, the [API contract](API.md), the test helpers and SECURITY together. Prove that rejected requests leave data unchanged.
+- [ ] **BF-15 · P0 · Authentication throttling (SEC-05)** — Bound login and registration attempts per normalized email and per client IP, with counters shared across Vercel instances (proposed: a Postgres table and an additive migration). Return 429 with `Retry-After`; no permanent lockout. Agree the limits and window with the owner first (proposed: 10 attempts per 15 minutes). Test the limit and recovery with a controlled clock.
+- [ ] **BF-16 · P0 · Input limits (SEC-04)** — Enforce server-side maximum lengths for names and descriptions (the forms use 20 characters for skill names and 40 for goal names), the number of goals in a draft and the request body size. Return 400 `INVALID_INPUT` with `field`. Keep the form limits consistent and document them in the API.
+- [ ] **BF-17 · P0 · Browser security headers** — Add `X-Frame-Options: DENY` or `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy` and a Content Security Policy that works with Next.js, fonts and the footer logo. Verify no console violations in a browser check and on the Vercel preview.
+- [ ] **BF-18 · P0 · Production verification (SEC-08)** — With the owner's approval for each write, register a synthetic account on production, verify cookie flags, login, logout, expiry handling, isolation and response headers, then delete the account. Record results in SECURITY. Follow [database safety](DATABASE.md) and never run the seed or tests there.
+- [ ] **BF-19 · P0 · Backups and rollback** — Confirm Supabase backups for the production project and restore one into a separate scratch database. Document deployment rollback (promote the previous Vercel deployment) and how it interacts with applied migrations in [Development](DEVELOPMENT.md#deployment).
+- [ ] **BF-20 · P1 · Monitoring and logs (SEC-07)** — Enable error visibility for production (Vercel logs and alerts at minimum). Confirm logs exclude passwords, cookies, tokens, connection strings, email addresses and goal text. Record retention and who can access the logs.
+- [ ] **BF-21 · P1 · Release polish** — Hide or remove the placeholder Rewards and Help header buttons and decide on the landing "In Development" badge. Tell pilot users plainly that a forgotten password cannot be recovered yet; password reset by email is a separate later task. Bump `package.json` to the released version and tag it on `main`.
+- [ ] **BF-22 · P1 · CI coverage** — Run lint and `pnpm typecheck` for pull requests and pushes to both `dev` and `main` (lint runs only for PRs to `main`; typecheck does not run in CI).
+
+**Exit check:** On production, a cross-origin POST and a non-JSON POST are rejected without changes, repeated failed logins receive 429 and recover after the window, oversized input returns 400, security headers are present without console errors, and a restored backup matches the source. Then start the pilot below.
+
 ## After the pilot
 
 Ask both users what made it difficult to return to a skill. Pick one improvement tied to an observed problem.
