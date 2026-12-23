@@ -115,6 +115,18 @@ Use synthetic accounts and an isolated test database as described in [Testing](T
 | SEC-07 | Privacy             | Responses, shared caches, logs and CI output contain no secrets or cross-account data.                                       |
 | SEC-08 | Deployment          | HTTPS, cookie flags, cache behavior, browser headers and database role permissions are verified in the intended environment. |
 
+### BF-18 production verification (2026-12-23)
+
+With the owner's approval, two synthetic accounts (`bf18-a@example.test`, `bf18-b@example.test`) were registered on `beetforge.thebeet.dev` (`8138dae`) through the public API and checked with a script, 23/23 passing:
+
+- **SEC-01:** login sets `session` with `Path=/`, `Secure`, `HttpOnly`, `SameSite=lax`, a 30-day `Expires` and no `Domain`. `/me` returns exactly `id` and `email`. Logout expires the cookie and the old session gets 401. A forged session cookie gets 401 and a cleared cookie. Real expiry was not exercised, because that needs a database write to `expiresAt`; it is covered by the local tests.
+- **SEC-02:** B lists no skills. B's PATCH on A's skill and goal returns the same 404 body as a missing ID, and A's data stays unchanged.
+- **SEC-03 and SEC-04:** see BF-14 above. An over-limit name returns 400 `skillName` and a 17 KB body returns 413, with A's data unchanged.
+- **SEC-05:** 10 failed logins return 401. The 11th, with the correct password, returns 429 `RATE_LIMITED` with `Retry-After: 896` and no session, and B is unaffected. After waiting out the window, login succeeds again.
+- **SEC-07 and SEC-08:** API responses send `Cache-Control: private, no-store`. Pages send the BF-17 headers. HSTS is `max-age=63072000`.
+
+Not verified: database role permissions (the app connects through Supabase's pooler with the project credentials) and log contents (BF-20). The owner removes the accounts with a guarded SQL script that deletes exactly the two users, cascading to their sessions, skills and goals, plus their email throttle counters.
+
 ### BF-12 verification record (2026-12-22)
 
 Local evidence on Windows 11 and Node 26.8.1 against the disposable test database: `pnpm test` (203/203) and a headless Chrome check against `next dev` (21/21). "Verified" means exercised locally, not in a deployed environment.
