@@ -16,7 +16,7 @@ Write the smallest test that would catch the behavior breaking. For a bug, repro
 
 ## Current baseline
 
-Source inventory on 2026-12-22 after BF-15. Counts are declarations; the latest run passed all of them.
+Source inventory on 2026-12-23 after BF-20. Counts are declarations; the latest run passed all of them.
 
 | Suite                                                        |   Cases | Examples in source                                                                                                                    |
 | ------------------------------------------------------------ | ------: | ------------------------------------------------------------------------------------------------------------------------------------- |
@@ -34,11 +34,12 @@ Source inventory on 2026-12-22 after BF-15. Counts are declarations; the latest 
 | [Progression](../tests/unit/progression.test.ts)             |      52 | Credits per level at each rank, mixed ranks, worked example, boundary reversal                                                        |
 | [Character summary](../tests/unit/character-summary.test.ts) |       3 | Empty account, product example, archived credit counted once                                                                          |
 | [Session expiry](../tests/unit/session-expiry.test.ts)       |       3 | Deadline is inclusive, 30-day lifetime                                                                                                |
+| [Server log](../tests/unit/server-log.test.ts)               |       4 | One JSON line with event, class and code; messages with emails, goal text or credentials never logged                                 |
 | [Security headers](../tests/unit/security-headers.test.ts)   |       4 | Production policy, development eval, preview allowances, nonce entropy                                                                |
 | [Request integrity](../tests/unit/request-integrity.test.ts) |       8 | Safe methods, exact origin match, trusted origins, content types, body size, forwarded headers                                        |
 | [Auth throttle](../tests/data/auth-throttle.test.ts)         |       9 | Controlled clock: limit, exact retry time, window recovery, IP across emails, forgiveness, digests, concurrency, cleanup              |
 | [Reward backfill](../tests/data/reward-backfill.test.ts)     |      13 | Both migrations and rollbacks, preview, idempotent backfill, refusals, constraints                                                    |
-| **Total**                                                    | **265** | Ten HTTP integration files, six unit files and two data files                                                                         |
+| **Total**                                                    | **269** | Ten HTTP integration files, seven unit files and two data files                                                                       |
 
 [Vitest](../vitest.config.ts) defines three projects that run in order: `unit`, `api`, then `data`. `unit` runs `tests/unit/**/*.test.ts` without a database or server. `data` runs `tests/data/**/*.test.ts` against the guarded test database without a server. Its maintenance rehearsals act on the whole database, so it runs after `api`. Each project sets an explicit `sequence.groupOrder`: a non-parallel project left at the default 0 is moved to a final group. `api` runs `tests/api/**/*.test.ts` sequentially, one file at a time. Its [global setup](../tests/vitest.global-setup.ts) runs the [database guard](../tests/helpers/db-guard.ts), then starts a [Next.js development server](../tests/helpers/next-server.ts) on an available port with the current Node binary and waits for a JSON 401 from `GET /api/auth/me`. The [HTTP helper](../tests/helpers/http.ts) sends JSON and optional cookies, plus a random `X-Forwarded-For` per request so the per-IP auth throttle does not couple unrelated tests (pass `ip` to fix it). [Fixtures](../tests/helpers/fixtures.ts) register synthetic users and create skills and goals per case, so any single case can run on its own. The [Prisma helper](../tests/helpers/prisma.ts) runs the guard on import and deletes only the users a file created.
 

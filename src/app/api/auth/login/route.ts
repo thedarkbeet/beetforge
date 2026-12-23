@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { rateLimited } from "@/src/lib/api-errors";
 import { createSession } from "@/src/lib/auth/sessions";
 import { prisma } from "@/src/lib/prisma";
+import { logServerError } from "@/src/lib/server-log";
 import { parseCredentials } from "@/src/server/auth/credentials";
 import { clientIp, consumeAttempt, forgiveLogin } from "@/src/server/auth/throttle";
 
@@ -35,7 +36,8 @@ export async function POST(req: Request) {
     await createSession(user.id);
     return NextResponse.json({ ok: true }, { status: 200 });
   }
-  catch {
+  catch (error) {
+    logServerError("auth.login", error);
     return NextResponse.json({ error: "server error" }, { status: 500 });
   }
 }

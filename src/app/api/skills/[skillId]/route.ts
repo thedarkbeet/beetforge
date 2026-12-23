@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { apiError } from "@/src/lib/api-errors";
 import { getCurrentUser } from "@/src/lib/auth/sessions";
+import { logServerError } from "@/src/lib/server-log";
 import { parseSkillCommand, updateSkill } from "@/src/server/skills/update-skill";
 
 /** Edits a skill (BF-09) or archives and restores it (BF-10). */
@@ -27,7 +28,8 @@ export async function PATCH(
 
     return NextResponse.json({ skill: outcome.skill, changed: outcome.changed }, { status: 200 });
   }
-  catch {
+  catch (error) {
+    logServerError("skills.update", error);
     return apiError("INTERNAL_ERROR", "server error");
   }
 }

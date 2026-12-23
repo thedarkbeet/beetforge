@@ -13,7 +13,9 @@ export const prisma
   = globalForPrisma.prisma
     ?? new PrismaClient({
       adapter,
-      log: ["warn", "error"],
+      // No "error": Prisma would print the database message, which can quote
+      // submitted values. Handlers log failures through logServerError (BF-20).
+      log: ["warn"],
     });
 
 if (env("NODE_ENV") !== "production")

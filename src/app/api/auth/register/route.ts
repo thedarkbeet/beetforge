@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { Prisma } from "@/src/generated/prisma/client";
 import { rateLimited } from "@/src/lib/api-errors";
 import { prisma } from "@/src/lib/prisma";
+import { logServerError } from "@/src/lib/server-log";
 import { parseCredentials } from "@/src/server/auth/credentials";
 import { clientIp, consumeAttempt } from "@/src/server/auth/throttle";
 
@@ -49,6 +50,7 @@ export async function POST(request: Request) {
     // A concurrent registration of the same email loses on the unique index.
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
       return alreadyExists();
+    logServerError("auth.register", error);
     return NextResponse.json({ error: "server error" }, { status: 500 });
   }
 }
