@@ -125,7 +125,7 @@ With the owner's approval, two synthetic accounts (`bf18-a@example.test`, `bf18-
 - **SEC-05:** 10 failed logins return 401. The 11th, with the correct password, returns 429 `RATE_LIMITED` with `Retry-After: 896` and no session, and B is unaffected. After waiting out the window, login succeeds again.
 - **SEC-07 and SEC-08:** API responses send `Cache-Control: private, no-store`. Pages send the BF-17 headers. HSTS is `max-age=63072000`.
 
-Not verified: database role permissions (the app connects through Supabase's pooler with the project credentials) and log contents (BF-20). The owner removes the accounts with a guarded SQL script that deletes exactly the two users, cascading to their sessions, skills and goals, plus their email throttle counters.
+Not verified: database role permissions (the app connects through Supabase's pooler with the project credentials) and log contents (BF-20). On 2026-12-23 the owner removed the accounts with a guarded SQL script that deletes exactly the two users, cascading to their sessions, skills and goals, plus their email throttle counters, and verifies the result before committing.
 
 ### BF-12 verification record (2026-12-22)
 
