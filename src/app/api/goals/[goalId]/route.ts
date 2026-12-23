@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { apiError } from "@/src/lib/api-errors";
 import { getCurrentUser } from "@/src/lib/auth/sessions";
+import { logServerError } from "@/src/lib/server-log";
 import { parseGoalCommand, updateGoal } from "@/src/server/goals/update-goal";
 
 /** Accepts exactly one command: `{"isCompleted": boolean}`, `{"goalName": string}` or `{"archived": boolean}`. */
@@ -29,7 +30,8 @@ export async function PATCH(
 
     return NextResponse.json(outcome.result, { status: 200 });
   }
-  catch {
+  catch (error) {
+    logServerError("goals.update", error);
     return apiError("INTERNAL_ERROR", "server error");
   }
 }

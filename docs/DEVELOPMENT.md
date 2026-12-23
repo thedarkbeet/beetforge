@@ -180,6 +180,47 @@ Vercel runs the `vercel-build` script ([vercel-build.ts](../prisma/scripts/verce
 - A failed migration fails the deployment, and the previous deployment keeps serving. Fix the migration state with `pnpm exec prisma migrate status` from a temporary shell before redeploying.
 - To migrate by hand, set both URLs in a temporary shell rather than editing `.env`, then run `pnpm exec prisma migrate status` and `pnpm exec prisma migrate deploy`. Never run the seed against production.
 
+### Roll back a deployment
+
+Use Vercel's Instant Rollback: in the project's Deployments list, open the previous production deployment and choose **Promote to Production** (or **Instant Rollback**). It reuses that deployment's build, so `vercel-build` does not run and **no migration is applied or reverted**. The database keeps the newer schema.
+
+- Roll back only to code that works with the current schema. An additive migration (`20261222032853_goal_rewards_and_archive`, `20261222180000_auth_throttle`) is safe: older code ignores the new columns or table. A constraint migration is not: `20261222120000_goal_reward_constraints` rejects goals completed by pre-BF-07 code.
+- To also revert a schema change, roll the code back first, take a backup, then run the matching script in [prisma/rollback](../prisma/rollback/) manually, with approval. Each script lists its preconditions.
+- Write new migrations so the previous release keeps working (expand first, contract in a later release). Then a code rollback never needs a schema rollback.
+- Promote the fixed deployment, or redeploy `main`, to roll forward. A new production build applies any pending migration.
+
+### Back up and verify a restore
+
+The production Supabase project is on a plan without automatic backups (2026-12-23), so backups are manual `pg_dump` runs through the Session pooler. Docker supplies the PostgreSQL 17 client tools, so nothing has to be installed. The dump holds personal data: keep it outside the repository, for example in `D:\Backups\beetforge`, and never commit or share it.
+
+1. In a separate PowerShell window, set the Session pooler URL (port 5432) without Prisma query parameters such as `schema` or `pgbouncer`. Do not paste it into chats or files.
+
+   ```powershell
+   $env:PROD_DB_URL = "postgresql://postgres.<ref>:<password>@aws-1-ca-central-1.pooler.supabase.com:5432/postgres"
+   New-Item -ItemType Directory -Force D:\Backups\beetforge | Out-Null
+   ```
+
+2. From the repository root, print the server version, dump the `public` schema and record the [checksums](../prisma/scripts/backup-checksums.sql) right after. pg_dump refuses a server newer than its own major version.
+
+   ```powershell
+   docker run --rm -v D:\Backups\beetforge:/backup -v ${PWD}\prisma\scripts:/sql:ro -e SRC=$env:PROD_DB_URL postgres:17-alpine sh -c 'psql "$SRC" -tAc "show server_version" && pg_dump "$SRC" --format=custom --schema=public --no-owner --no-privileges -f /backup/beetforge-$(date +%Y%m%d-%H%M).dump && psql "$SRC" -tA -f /sql/backup-checksums.sql > /backup/source-checksums-$(date +%Y%m%d-%H%M).txt && ls -l /backup'
+   ```
+
+3. Restore into a throwaway local container and compare. A new database already has a `public` schema, which the dump recreates, so drop it first. Replace the file names with the ones from step 2.
+
+   ```powershell
+   docker run -d --name beetforge-restore-check -e POSTGRES_PASSWORD=restore -e POSTGRES_DB=restore_check -p 127.0.0.1:55433:5432 postgres:17-alpine
+   docker exec beetforge-restore-check psql -U postgres -d restore_check -qc "DROP SCHEMA public CASCADE"
+   docker run --rm -v D:\Backups\beetforge:/backup postgres:17-alpine pg_restore --no-owner --no-privileges --exit-on-error -d "postgresql://postgres:restore@host.docker.internal:55433/restore_check" /backup/beetforge-<stamp>.dump
+   Get-Content prisma\scripts\backup-checksums.sql | docker exec -i beetforge-restore-check psql -U postgres -d restore_check -tA > D:\Backups\beetforge\restored-checksums-<stamp>.txt
+   Compare-Object (Get-Content D:\Backups\beetforge\source-checksums-<stamp>.txt) (Get-Content D:\Backups\beetforge\restored-checksums-<stamp>.txt)
+   docker rm -f beetforge-restore-check
+   ```
+
+   No output from `Compare-Object` means the restored copy matches: same row counts and content checksums for `User`, `Session`, `Skill` and `Goal`, and the same applied migrations. `AuthThrottle` is compared by row count only. A write between the dump and the checksum query can cause a difference, so rerun step 2 when production was in use.
+
+To restore production itself, take a fresh dump first, stop writes by promoting a maintenance deployment or pausing the project, then `pg_restore --clean --if-exists` into the production database. That is a destructive operation and needs the owner's explicit approval.
+
 ## Troubleshooting
 
 | Symptom                                        | First action                                                                                                                                                 |

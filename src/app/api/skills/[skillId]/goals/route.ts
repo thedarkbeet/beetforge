@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { apiError } from "@/src/lib/api-errors";
 import { getCurrentUser } from "@/src/lib/auth/sessions";
+import { logServerError } from "@/src/lib/server-log";
 import { createGoal } from "@/src/server/goals/create-goal";
 import { parseNewGoal } from "@/src/server/goals/new-goal";
 
@@ -27,7 +28,8 @@ export async function POST(
 
     return NextResponse.json({ goal: outcome.goal }, { status: 201 });
   }
-  catch {
+  catch (error) {
+    logServerError("goals.create", error);
     return apiError("INTERNAL_ERROR", "server error");
   }
 }
