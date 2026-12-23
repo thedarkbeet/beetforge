@@ -31,12 +31,6 @@ function Header() {
         <Button variant="ghost" size="sm" aria-current="page" className="text-primary">
           Main
         </Button>
-        <Button variant="ghost" size="sm" className="hidden sm:inline-flex">
-          Rewards
-        </Button>
-        <Button variant="ghost" size="sm" className="hidden sm:inline-flex">
-          Help
-        </Button>
         <span aria-hidden="true" className="mx-1 hidden h-6 w-0.5 bg-input sm:block" />
         <Button
           variant="outline"

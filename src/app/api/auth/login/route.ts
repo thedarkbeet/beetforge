@@ -1,9 +1,11 @@
 import bcrypt from "bcrypt";
 import { NextResponse } from "next/server";
 
+import { rateLimited } from "@/src/lib/api-errors";
 import { createSession } from "@/src/lib/auth/sessions";
 import { prisma } from "@/src/lib/prisma";
 import { parseCredentials } from "@/src/server/auth/credentials";
+import { clientIp, consumeAttempt, forgiveLogin } from "@/src/server/auth/throttle";
 
 export async function POST(req: Request) {
   try {
@@ -13,6 +15,12 @@ export async function POST(req: Request) {
     }
 
     const { email, password } = credentials;
+    // Counted before any lookup or bcrypt work, so a blocked attempt costs little (BF-15).
+    const signals = { email, ip: clientIp(req.headers) };
+    const decision = await consumeAttempt(prisma, "login", signals, new Date());
+    if (!decision.allowed)
+      return rateLimited(decision.retryAfterSeconds);
+
     const user = await prisma.user.findUnique({ where: { email } });
     if (!user) {
       return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
@@ -23,6 +31,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
     }
 
+    await forgiveLogin(prisma, signals);
     await createSession(user.id);
     return NextResponse.json({ ok: true }, { status: 200 });
   }

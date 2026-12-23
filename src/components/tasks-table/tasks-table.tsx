@@ -6,6 +6,7 @@ import type { Goal, SaveResult, Skill, SkillEdit } from "@/src/entities/rank/typ
 import { Button } from "@/src/components/ui/button";
 import { Checkbox } from "@/src/components/ui/checkbox";
 import { Input } from "@/src/components/ui/input";
+import { GOAL_NAME_MAX } from "@/src/entities/skill/limits";
 import { cn } from "@/src/lib/utils";
 
 import ConfirmDialog from "../confirm-dialog/confirm-dialog";
@@ -51,7 +52,7 @@ function AddGoalForm({ skill, onAddGoal }: { skill: Skill; onAddGoal: AddGoal })
         <Input
           aria-label={`New goal for ${skill.skillName}`}
           placeholder="Add a goal"
-          maxLength={40}
+          maxLength={GOAL_NAME_MAX}
           value={goalName}
           disabled={isSaving}
           onChange={(e) => {
@@ -128,7 +129,7 @@ function GoalItem({ goal, isLoading, actions }: { goal: Goal; isLoading: boolean
             <Input
               autoFocus
               aria-label={`New name for ${goal.goalName}`}
-              maxLength={40}
+              maxLength={GOAL_NAME_MAX}
               value={draft}
               disabled={isSaving}
               onChange={(e) => {

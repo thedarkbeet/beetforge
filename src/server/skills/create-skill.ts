@@ -2,6 +2,7 @@ import type { Rank } from "@/src/entities/rank/types";
 import type { NewGoalInput, Parsed } from "@/src/server/goals/new-goal";
 
 import { progressFromTotals } from "@/src/entities/progression/rules";
+import { DESCRIPTION_MAX, DRAFT_GOALS_MAX, SKILL_NAME_MAX, tooLong } from "@/src/entities/skill/limits";
 import { prisma } from "@/src/lib/prisma";
 import { parseNewGoal } from "@/src/server/goals/new-goal";
 import { skillViewSelect } from "@/src/server/skills/skill-view";
@@ -36,6 +37,8 @@ export function parseCreateSkill(body: unknown): Parsed<CreateSkillInput> {
   const skillName = typeof input.skillName === "string" ? input.skillName.trim() : "";
   if (!skillName)
     return { ok: false, field: "skillName", error: "Skill name is required" };
+  if (skillName.length > SKILL_NAME_MAX)
+    return { ok: false, field: "skillName", error: tooLong("Skill name", SKILL_NAME_MAX) };
 
   // Omitted or null rank defaults to B; the handler uppercases it.
   const rank = input.rank == null ? "B" : typeof input.rank === "string" ? input.rank.toUpperCase() as Rank : null;
@@ -45,10 +48,14 @@ export function parseCreateSkill(body: unknown): Parsed<CreateSkillInput> {
   if (input.description != null && typeof input.description !== "string")
     return { ok: false, field: "description", error: "Description must be a string or null" };
   const description = input.description?.trim() || null;
+  if (description && description.length > DESCRIPTION_MAX)
+    return { ok: false, field: "description", error: tooLong("Description", DESCRIPTION_MAX) };
 
   const rawGoals = input.goals ?? [];
   if (!Array.isArray(rawGoals))
     return { ok: false, field: "goals", error: "Goals must be an array" };
+  if (rawGoals.length > DRAFT_GOALS_MAX)
+    return { ok: false, field: "goals", error: `Add at most ${DRAFT_GOALS_MAX} goals at once` };
 
   const goals: NewGoalInput[] = [];
   for (const [index, raw] of rawGoals.entries()) {

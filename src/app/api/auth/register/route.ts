@@ -2,8 +2,10 @@ import bcrypt from "bcrypt";
 import { NextResponse } from "next/server";
 
 import { Prisma } from "@/src/generated/prisma/client";
+import { rateLimited } from "@/src/lib/api-errors";
 import { prisma } from "@/src/lib/prisma";
 import { parseCredentials } from "@/src/server/auth/credentials";
+import { clientIp, consumeAttempt } from "@/src/server/auth/throttle";
 
 const alreadyExists = () => NextResponse.json({ error: "User already exists" }, { status: 409 });
 
@@ -18,6 +20,11 @@ export async function POST(request: Request) {
     }
 
     const { email, password } = credentials;
+    // Every valid-looking attempt counts, including duplicates (BF-15).
+    const decision = await consumeAttempt(prisma, "register", { email, ip: clientIp(request.headers) }, new Date());
+    if (!decision.allowed)
+      return rateLimited(decision.retryAfterSeconds);
+
     const existing = await prisma.user.findUnique({ where: { email } });
     if (existing)
       return alreadyExists();

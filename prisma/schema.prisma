@@ -95,3 +95,13 @@ model Goal {
   @@index([userId])
   @@index([skillId])
 }
+// Fixed-window counters for login and registration attempts (BF-15). The key
+// names the action, the signal and a SHA-256 digest of the email or client
+// IP, so no address is stored in clear text. Shared by all app instances.
+model AuthThrottle {
+  key         String   @id
+  windowStart DateTime
+  count       Int
+
+  @@index([windowStart])
+}

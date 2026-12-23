@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import type { Rank, SaveResult, Skill, SkillEdit } from "@/src/entities/rank/types";
 
 import { XP_BY_RANK } from "@/src/entities/progression/rules";
+import { DESCRIPTION_MAX, SKILL_NAME_MAX } from "@/src/entities/skill/limits";
 
 import SelectRank, { RankHint } from "../select-rank/select-rank";
 import { Button } from "../ui/button";
@@ -120,7 +121,7 @@ function EditSkillDialog({ skill, onEditSkill }: { skill: Skill; onEditSkill: (s
               <Label htmlFor={FIELD_IDS.skillName}>Skill Name</Label>
               <Input
                 id={FIELD_IDS.skillName}
-                maxLength={20}
+                maxLength={SKILL_NAME_MAX}
                 required
                 value={skillName}
                 onChange={(e) => {
@@ -155,6 +156,7 @@ function EditSkillDialog({ skill, onEditSkill }: { skill: Skill; onEditSkill: (s
               <Textarea
                 id={FIELD_IDS.description}
                 rows={4}
+                maxLength={DESCRIPTION_MAX}
                 placeholder="Optional"
                 value={description}
                 onChange={(e) => {

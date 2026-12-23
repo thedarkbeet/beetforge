@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from "react";
 
 import type { NewSkill, Rank, SaveResult } from "@/src/entities/rank/types";
 
+import { DESCRIPTION_MAX, DRAFT_GOALS_MAX, GOAL_NAME_MAX, SKILL_NAME_MAX } from "@/src/entities/skill/limits";
+
 import SelectRank, { RankHint } from "../select-rank/select-rank";
 import { Button } from "../ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "../ui/dialog";
@@ -156,7 +158,7 @@ function AddSkillModal({ onAddSkill }: { onAddSkill: (skill: NewSkill) => Promis
                 id="skill-name"
                 name="name"
                 placeholder="Snowboarding"
-                maxLength={20}
+                maxLength={SKILL_NAME_MAX}
                 required
                 value={skillName}
                 onChange={(e) => {
@@ -188,6 +190,7 @@ function AddSkillModal({ onAddSkill }: { onAddSkill: (skill: NewSkill) => Promis
                 name="desc"
                 placeholder="Enter skill description"
                 rows={4}
+                maxLength={DESCRIPTION_MAX}
                 required
                 value={description}
                 onChange={(e) => {
@@ -200,7 +203,7 @@ function AddSkillModal({ onAddSkill }: { onAddSkill: (skill: NewSkill) => Promis
             <div className="grid gap-2">
               <div className="flex items-center gap-2">
                 <Label htmlFor={`goal-${goals[0]?.id}`}>Goals</Label>
-                <Button type="button" variant="outline" size="icon-sm" aria-label="Add goal" onClick={addGoal}>
+                <Button type="button" variant="outline" size="icon-sm" aria-label="Add goal" onClick={addGoal} disabled={goals.length >= DRAFT_GOALS_MAX}>
                   <Plus />
                 </Button>
               </div>
@@ -211,7 +214,7 @@ function AddSkillModal({ onAddSkill }: { onAddSkill: (skill: NewSkill) => Promis
                     name={`goal-${goal.id}`}
                     aria-label={`Goal ${index + 1}`}
                     placeholder={index === 0 ? "Add at least one goal" : "Add your goal"}
-                    maxLength={40}
+                    maxLength={GOAL_NAME_MAX}
                     value={goal.value}
                     onChange={e => updateGoal(goal.id, e.target.value)}
                     required={index === 0}

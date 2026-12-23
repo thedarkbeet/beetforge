@@ -1,6 +1,7 @@
 import type { SkillProgressView } from "@/src/server/progress";
 
 import { XP_BY_RANK } from "@/src/entities/progression/rules";
+import { GOAL_NAME_MAX, tooLong } from "@/src/entities/skill/limits";
 import { prisma } from "@/src/lib/prisma";
 import { progressForSkill } from "@/src/server/progress";
 
@@ -60,7 +61,11 @@ export function parseGoalCommand(body: unknown): GoalCommand | { error: string; 
     return typeof value === "boolean" ? { kind: "archive", archived: value } : null;
   if (key === "goalName") {
     const goalName = typeof value === "string" ? value.trim() : "";
-    return goalName ? { kind: "rename", goalName } : { error: "Goal name is required", field: "goalName" };
+    if (!goalName)
+      return { error: "Goal name is required", field: "goalName" };
+    if (goalName.length > GOAL_NAME_MAX)
+      return { error: tooLong("Goal name", GOAL_NAME_MAX), field: "goalName" };
+    return { kind: "rename", goalName };
   }
   return null;
 }

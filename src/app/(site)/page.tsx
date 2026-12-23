@@ -28,7 +28,7 @@ export default function LandingPage() {
           <div className="flex flex-col items-start gap-5 sm:gap-6">
             <span className="inline-flex items-center gap-2 border-2 border-input bg-muted px-2.5 py-1 text-xs text-foreground">
               <span aria-hidden="true" className="size-2 bg-level-fill" />
-              In Development
+              Early access
             </span>
 
             <h1 className="font-pixel text-4xl leading-10 font-semibold md:text-5xl md:leading-[52px]">
